@@ -1,0 +1,77 @@
+[
+  {
+    "name": "Cegado",
+    "slug": "cegado",
+    "effects": "Una criatura cegada no puede ver y falla automáticamente cualquier prueba de característica que requiera la vista. Las tiradas de ataque contra la criatura tienen ventaja, y las tiradas de ataque de la criatura tienen desventaja."
+  },
+  {
+    "name": "Hechizado",
+    "slug": "hechizado",
+    "effects": "Una criatura hechizada no puede atacar a quien la hechizó ni elegirlo como objetivo de habilidades o efectos mágicos dañinos. Quien la hechizó tiene ventaja en cualquier prueba de característica para interactuar socialmente con la criatura."
+  },
+  {
+    "name": "Ensordecido",
+    "slug": "ensordecido",
+    "effects": "Una criatura ensordecida no puede oír y falla automáticamente cualquier prueba de característica que requiera el oído."
+  },
+  {
+    "name": "Asustado",
+    "slug": "asustado",
+    "effects": "Una criatura asustada tiene desventaja en pruebas de característica y tiradas de ataque mientras la fuente de su miedo esté en su línea de visión. La criatura no puede acercarse voluntariamente a la fuente de su miedo."
+  },
+  {
+    "name": "Agarrado",
+    "slug": "agarrado",
+    "effects": "La velocidad de una criatura agarrada pasa a ser 0 y no puede beneficiarse de ningún bonificador a su velocidad. El estado termina si quien la agarra queda incapacitado o si un efecto aleja a la criatura del alcance del agarre."
+  },
+  {
+    "name": "Incapacitado",
+    "slug": "incapacitado",
+    "effects": "Una criatura incapacitada no puede realizar acciones ni reacciones."
+  },
+  {
+    "name": "Invisible",
+    "slug": "invisible",
+    "effects": "Una criatura invisible es imposible de ver sin ayuda de magia o sentidos especiales. A efectos de esconderse, se considera fuertemente oscurecida. Las tiradas de ataque contra la criatura tienen desventaja, y las tiradas de ataque de la criatura tienen ventaja."
+  },
+  {
+    "name": "Paralizado",
+    "slug": "paralizado",
+    "effects": "Una criatura paralizada está incapacitada y no puede moverse ni hablar. Falla automáticamente las tiradas de salvación de Fuerza y Destreza. Las tiradas de ataque contra ella tienen ventaja. Cualquier ataque que impacte a la criatura es un impacto crítico si el atacante está a 5 pies o menos."
+  },
+  {
+    "name": "Petrificado",
+    "slug": "petrificado",
+    "effects": "Una criatura petrificada se transforma, junto con los objetos no mágicos que lleve, en una sustancia sólida inanimada. Su peso se multiplica por diez y deja de envejecer. Está incapacitada, no puede moverse ni hablar y no es consciente de su entorno. Las tiradas de ataque contra ella tienen ventaja. Falla salvaciones de FUE y DES. Tiene resistencia a todo el daño e inmunidad al veneno y enfermedades."
+  },
+  {
+    "name": "Envenenado",
+    "slug": "envenenado",
+    "effects": "Una criatura envenenada tiene desventaja en tiradas de ataque y pruebas de característica."
+  },
+  {
+    "name": "Derribado",
+    "slug": "derribado",
+    "effects": "La única opción de movimiento de una criatura derribada es arrastrarse, a menos que se levante y termine así el estado. La criatura tiene desventaja en tiradas de ataque. Una tirada de ataque contra ella tiene ventaja si el atacante está a 5 pies o menos; si no, la tirada de ataque tiene desventaja."
+  },
+  {
+    "name": "Retenido",
+    "slug": "retenido",
+    "effects": "La velocidad de una criatura retenida pasa a ser 0. Las tiradas de ataque contra ella tienen ventaja, y sus tiradas de ataque tienen desventaja. Tiene desventaja en tiradas de salvación de Destreza."
+  },
+  {
+    "name": "Aturdido",
+    "slug": "aturdido",
+    "effects": "Una criatura aturdida está incapacitada, no puede moverse y solo puede hablar con balbuceos. Falla automáticamente las tiradas de salvación de Fuerza y Destreza. Las tiradas de ataque contra ella tienen ventaja."
+  },
+  {
+    "name": "Inconsciente",
+    "slug": "inconsciente",
+    "effects": "Una criatura inconsciente está incapacitada, no puede moverse ni hablar y no es consciente de su entorno. Cae derribada y suelta lo que lleve. Falla salvaciones de FUE y DES. Ataques contra ella tienen ventaja. Cualquier ataque que impacte desde 5 pies o menos es crítico automático."
+  },
+  {
+    "name": "Agotamiento",
+    "slug": "agotamiento",
+    "effects": "El agotamiento se mide en seis niveles: 1: Desventaja en pruebas de característica; 2: Velocidad reducida a la mitad; 3: Desventaja en tiradas de ataque y de salvación; 4: Puntos de golpe máximos reducidos a la mitad; 5: Velocidad reducida a 0; 6: Muerte."
+  }
+]

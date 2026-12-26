@@ -1,0 +1,42 @@
+[
+  {
+    "name": "Pieza de Cobre",
+    "code": "pc",
+    "copperValue": 1,
+    "goldValue": 0.01,
+    "weightLbsPerCoin": 0.02,
+    "description": "Moneda común usada para transacciones cotidianas y gastos menores."
+  },
+  {
+    "name": "Pieza de Plata",
+    "code": "pp",
+    "copperValue": 10,
+    "goldValue": 0.1,
+    "weightLbsPerCoin": 0.02,
+    "description": "Moneda intermedia equivalente a 10 piezas de cobre."
+  },
+  {
+    "name": "Pieza de Electro",
+    "code": "pe",
+    "copperValue": 50,
+    "goldValue": 0.5,
+    "weightLbsPerCoin": 0.02,
+    "description": "Aleación antigua de plata y oro equivalente a media pieza de oro."
+  },
+  {
+    "name": "Pieza de Oro",
+    "code": "po",
+    "copperValue": 100,
+    "goldValue": 1,
+    "weightLbsPerCoin": 0.02,
+    "description": "Estándar monetario del mundo de aventuras y comercio de equipo."
+  },
+  {
+    "name": "Pieza de Platino",
+    "code": "ppt",
+    "copperValue": 1000,
+    "goldValue": 10,
+    "weightLbsPerCoin": 0.02,
+    "description": "Moneda de metales preciosos para grandes fortunas y transacciones épicas."
+  }
+]

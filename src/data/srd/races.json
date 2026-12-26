@@ -1,0 +1,175 @@
+[
+  {
+    "name": "Enano",
+    "slug": "enano",
+    "subrace": "Enano de las colinas",
+    "size": "Medio",
+    "speed": 25,
+    "strBonus": 0,
+    "dexBonus": 0,
+    "conBonus": 2,
+    "intBonus": 0,
+    "wisBonus": 1,
+    "chaBonus": 0,
+    "languages": [
+      "Común",
+      "Enano"
+    ],
+    "traitsSummary": "Visión en la oscuridad (60 pies), Resistencia enana (ventaja contra veneno y resistencia a daño de veneno), Entrenamiento en armas enanas, Competencia con herramientas (herrero, cervecero o albañil), Afinidad con la piedra, Dureza enana (+1 PG por nivel).",
+    "description": "Bajos y robustos, conocidos por su resistencia, trabajo con el metal y devoción a sus clanes."
+  },
+  {
+    "name": "Elfo",
+    "slug": "elfo",
+    "subrace": "Alto elfo",
+    "size": "Medio",
+    "speed": 30,
+    "strBonus": 0,
+    "dexBonus": 2,
+    "conBonus": 0,
+    "intBonus": 1,
+    "wisBonus": 0,
+    "chaBonus": 0,
+    "languages": [
+      "Común",
+      "Élfico",
+      "1 idioma adicional a elegir"
+    ],
+    "traitsSummary": "Visión en la oscuridad (60 pies), Sentidos agudos (competencia en Percepción), Linaje feérico (ventaja contra hechizado e inmune al sueño mágico), Trance (meditación 4 horas), Entrenamiento en armas élficas, 1 truco de mago a elegir.",
+    "description": "Pueblo mágico y grácil que vive en armonía con la naturaleza y las artes arcanas."
+  },
+  {
+    "name": "Mediano",
+    "slug": "mediano",
+    "subrace": "Piesligeros",
+    "size": "Pequeño",
+    "speed": 25,
+    "strBonus": 0,
+    "dexBonus": 2,
+    "conBonus": 0,
+    "intBonus": 0,
+    "wisBonus": 0,
+    "chaBonus": 1,
+    "languages": [
+      "Común",
+      "Mediano"
+    ],
+    "traitsSummary": "Afortunado (volver a tirar un 1 en ataque, prueba o salvación), Valiente (ventaja contra miedo), Agilidad de mediano (moverse a través del espacio de criaturas mayores), Sigiloso por naturaleza (esconderse tras criaturas mayores).",
+    "description": "Gente menuda y afable que valora la paz, el hogar y la buena comida, dotada de una suerte asombrosa."
+  },
+  {
+    "name": "Humano",
+    "slug": "humano",
+    "subrace": null,
+    "size": "Medio",
+    "speed": 30,
+    "strBonus": 1,
+    "dexBonus": 1,
+    "conBonus": 1,
+    "intBonus": 1,
+    "wisBonus": 1,
+    "chaBonus": 1,
+    "languages": [
+      "Común",
+      "1 idioma adicional a elegir"
+    ],
+    "traitsSummary": "Versatilidad humana (+1 a todas las puntuaciones de característica).",
+    "description": "La raza más adaptable, ambiciosa y diversa de entre las razas comunes."
+  },
+  {
+    "name": "Dracónido",
+    "slug": "draconido",
+    "subrace": null,
+    "size": "Medio",
+    "speed": 30,
+    "strBonus": 2,
+    "dexBonus": 0,
+    "conBonus": 0,
+    "intBonus": 0,
+    "wisBonus": 0,
+    "chaBonus": 1,
+    "languages": [
+      "Común",
+      "Dracónico"
+    ],
+    "traitsSummary": "Linaje dracónico (tipo de dragón y elemento), Arma de aliento (cono o línea elemental según linaje), Resistencia al daño del elemento elegido.",
+    "description": "Nobles descendientes de los dragones que caminan erguidos con porte orgulloso y honor marcial."
+  },
+  {
+    "name": "Gnomo",
+    "slug": "gnomo",
+    "subrace": "Gnomo de las rocas",
+    "size": "Pequeño",
+    "speed": 25,
+    "strBonus": 0,
+    "dexBonus": 0,
+    "conBonus": 1,
+    "intBonus": 2,
+    "wisBonus": 0,
+    "chaBonus": 0,
+    "languages": [
+      "Común",
+      "Gnomo"
+    ],
+    "traitsSummary": "Visión en la oscuridad (60 pies), Astucia gnoma (ventaja en salvaciones de INT, SAB y CAR contra magia), Saber de artífice (doble competencia en Historia sobre objetos mágicos/tecnológicos), Manitas (crear artilugios mecánicos).",
+    "description": "Inventores entusiastas y curiosos con un entusiasmo inagotable por la vida y la investigación."
+  },
+  {
+    "name": "Semielfo",
+    "slug": "semielfo",
+    "subrace": null,
+    "size": "Medio",
+    "speed": 30,
+    "strBonus": 0,
+    "dexBonus": 0,
+    "conBonus": 0,
+    "intBonus": 0,
+    "wisBonus": 0,
+    "chaBonus": 2,
+    "languages": [
+      "Común",
+      "Élfico",
+      "1 idioma adicional a elegir"
+    ],
+    "traitsSummary": "+1 a dos características distintas a elegir, Visión en la oscuridad (60 pies), Linaje feérico, Versatilidad con habilidades (competencia en 2 habilidades cualesquiera a elegir).",
+    "description": "Combinan la gracia élfica con la ambición humana, mediadores diplomáticos por excelencia."
+  },
+  {
+    "name": "Semiorco",
+    "slug": "semiorco",
+    "subrace": null,
+    "size": "Medio",
+    "speed": 30,
+    "strBonus": 2,
+    "dexBonus": 0,
+    "conBonus": 1,
+    "intBonus": 0,
+    "wisBonus": 0,
+    "chaBonus": 0,
+    "languages": [
+      "Común",
+      "Orco"
+    ],
+    "traitsSummary": "Visión en la oscuridad (60 pies), Menazante (competencia en Intimidación), Aguante implacable (caer a 1 PG en vez de 0 una vez por descanso largo), Ataques salvajes (un dado adicional de daño en críticos cuerpo a cuerpo).",
+    "description": "Guerreros feroces de resistencia legendaria que sienten las emociones con pasión salvaje."
+  },
+  {
+    "name": "Tiflin",
+    "slug": "tiflin",
+    "subrace": null,
+    "size": "Medio",
+    "speed": 30,
+    "strBonus": 0,
+    "dexBonus": 0,
+    "conBonus": 0,
+    "intBonus": 1,
+    "wisBonus": 0,
+    "chaBonus": 2,
+    "languages": [
+      "Común",
+      "Infernal"
+    ],
+    "traitsSummary": "Visión en la oscuridad (60 pies), Resistencia infernal (resistencia a daño de fuego), Legado infernal (truco Taumaturgia; a nivel 3 Reprensión infernal; a nivel 5 Oscuridad).",
+    "description": "Portadores de un legado infernal con cuernos y cola, carismáticos y astutos."
+  }
+]

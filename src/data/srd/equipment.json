@@ -1,0 +1,676 @@
+[
+  {
+    "name": "Acolchada",
+    "slug": "acolchada",
+    "category": "Armadura ligera",
+    "costCopper": 500,
+    "costDisplay": "5 po",
+    "weightLbs": 8,
+    "acBase": 11,
+    "acDexBonus": "full",
+    "stealthDisadvantage": true,
+    "strengthRequirement": 0,
+    "properties": [],
+    "description": "Consta de capas acolchadas de tela y guata."
+  },
+  {
+    "name": "Cuero",
+    "slug": "cuero",
+    "category": "Armadura ligera",
+    "costCopper": 1000,
+    "costDisplay": "10 po",
+    "weightLbs": 10,
+    "acBase": 11,
+    "acDexBonus": "full",
+    "stealthDisadvantage": false,
+    "strengthRequirement": 0,
+    "properties": [],
+    "description": "El peto y las hombreras están hechos de cuero endurecido hervido en aceite."
+  },
+  {
+    "name": "Cuero tachonado",
+    "slug": "cuero-tachonado",
+    "category": "Armadura ligera",
+    "costCopper": 4500,
+    "costDisplay": "45 po",
+    "weightLbs": 13,
+    "acBase": 12,
+    "acDexBonus": "full",
+    "stealthDisadvantage": false,
+    "strengthRequirement": 0,
+    "properties": [],
+    "description": "Hecha de cuero resistente pero flexible, reforzado con remaches o tachones de metal."
+  },
+  {
+    "name": "Pieles",
+    "slug": "pieles",
+    "category": "Armadura media",
+    "costCopper": 1000,
+    "costDisplay": "10 po",
+    "weightLbs": 12,
+    "acBase": 12,
+    "acDexBonus": "max_2",
+    "stealthDisadvantage": false,
+    "strengthRequirement": 0,
+    "properties": [],
+    "description": "Armadura basta confeccionada con pelajes gruesos y pieles."
+  },
+  {
+    "name": "Camisote de mallas",
+    "slug": "camisote-de-mallas",
+    "category": "Armadura media",
+    "costCopper": 5000,
+    "costDisplay": "50 po",
+    "weightLbs": 20,
+    "acBase": 13,
+    "acDexBonus": "max_2",
+    "stealthDisadvantage": false,
+    "strengthRequirement": 0,
+    "properties": [],
+    "description": "Formada por anillas de metal entrelazadas, llevada entre capas de tela acolchada o cuero."
+  },
+  {
+    "name": "Coraza",
+    "slug": "coraza",
+    "category": "Armadura media",
+    "costCopper": 40000,
+    "costDisplay": "400 po",
+    "weightLbs": 20,
+    "acBase": 14,
+    "acDexBonus": "max_2",
+    "stealthDisadvantage": false,
+    "strengthRequirement": 0,
+    "properties": [],
+    "description": "Consta de una pieza de metal moldeada que cubre el pecho y la espalda."
+  },
+  {
+    "name": "Semiarticulada",
+    "slug": "semiarticulada",
+    "category": "Armadura media",
+    "costCopper": 75000,
+    "costDisplay": "750 po",
+    "weightLbs": 40,
+    "acBase": 15,
+    "acDexBonus": "max_2",
+    "stealthDisadvantage": true,
+    "strengthRequirement": 0,
+    "properties": [],
+    "description": "Consta de placas de metal moldeadas que cubren la mayor parte del cuerpo."
+  },
+  {
+    "name": "Cota de anillas",
+    "slug": "cota-de-anillas",
+    "category": "Armadura pesada",
+    "costCopper": 3000,
+    "costDisplay": "30 po",
+    "weightLbs": 40,
+    "acBase": 14,
+    "acDexBonus": "none",
+    "stealthDisadvantage": true,
+    "strengthRequirement": 0,
+    "properties": [],
+    "description": "Cuero con anillas gruesas de metal cosidas directamente sobre él."
+  },
+  {
+    "name": "Cota de malla",
+    "slug": "cota-de-malla",
+    "category": "Armadura pesada",
+    "costCopper": 7500,
+    "costDisplay": "75 po",
+    "weightLbs": 55,
+    "acBase": 16,
+    "acDexBonus": "none",
+    "stealthDisadvantage": true,
+    "strengthRequirement": 13,
+    "properties": [],
+    "description": "Hecha de anillas de metal entrelazadas. Incluye una capa de tela acolchada."
+  },
+  {
+    "name": "Bandas",
+    "slug": "bandas",
+    "category": "Armadura pesada",
+    "costCopper": 20000,
+    "costDisplay": "200 po",
+    "weightLbs": 60,
+    "acBase": 17,
+    "acDexBonus": "none",
+    "stealthDisadvantage": true,
+    "strengthRequirement": 15,
+    "properties": [],
+    "description": "Consta de tiras verticales estrechas de metal remachadas a una base de cuero."
+  },
+  {
+    "name": "Placas",
+    "slug": "placas",
+    "category": "Armadura pesada",
+    "costCopper": 150000,
+    "costDisplay": "1500 po",
+    "weightLbs": 65,
+    "acBase": 18,
+    "acDexBonus": "none",
+    "stealthDisadvantage": true,
+    "strengthRequirement": 15,
+    "properties": [],
+    "description": "La protección definitiva: placas de acero moldeadas que cubren el cuerpo entero."
+  },
+  {
+    "name": "Escudo",
+    "slug": "escudo",
+    "category": "Escudo",
+    "costCopper": 1000,
+    "costDisplay": "10 po",
+    "weightLbs": 6,
+    "acBase": 2,
+    "acDexBonus": "none",
+    "stealthDisadvantage": false,
+    "strengthRequirement": 0,
+    "properties": [],
+    "description": "Empuñado con una mano, incrementa la Clase de Armadura en 2."
+  },
+  {
+    "name": "Daga",
+    "slug": "daga",
+    "category": "Arma sencilla cuerpo a cuerpo",
+    "costCopper": 200,
+    "costDisplay": "2 po",
+    "weightLbs": 1,
+    "damageDice": "1d4",
+    "damageType": "Perforante",
+    "stealthDisadvantage": false,
+    "properties": [
+      "Sutil",
+      "Ligera",
+      "Arrojadiza (alcance 20/60)"
+    ],
+    "description": "Arma versátil y fácil de ocultar."
+  },
+  {
+    "name": "Garrote",
+    "slug": "garrote",
+    "category": "Arma sencilla cuerpo a cuerpo",
+    "costCopper": 10,
+    "costDisplay": "1 pp",
+    "weightLbs": 2,
+    "damageDice": "1d4",
+    "damageType": "Contundente",
+    "stealthDisadvantage": false,
+    "properties": [
+      "Ligera"
+    ],
+    "description": "Pedazo de madera tosca y pesada."
+  },
+  {
+    "name": "Gran garrote",
+    "slug": "gran-garrote",
+    "category": "Arma sencilla cuerpo a cuerpo",
+    "costCopper": 20,
+    "costDisplay": "2 pp",
+    "weightLbs": 10,
+    "damageDice": "1d8",
+    "damageType": "Contundente",
+    "stealthDisadvantage": false,
+    "properties": [
+      "Dos manos"
+    ],
+    "description": "Versión a dos manos de un garrote de madera maciza."
+  },
+  {
+    "name": "Hacha de mano",
+    "slug": "hacha-de-mano",
+    "category": "Arma sencilla cuerpo a cuerpo",
+    "costCopper": 500,
+    "costDisplay": "5 po",
+    "weightLbs": 2,
+    "damageDice": "1d6",
+    "damageType": "Cortante",
+    "stealthDisadvantage": false,
+    "properties": [
+      "Ligera",
+      "Arrojadiza (alcance 20/60)"
+    ],
+    "description": "Hacha balanceada útil para combate y supervivencia."
+  },
+  {
+    "name": "Jabalina",
+    "slug": "jabalina",
+    "category": "Arma sencilla cuerpo a cuerpo",
+    "costCopper": 50,
+    "costDisplay": "5 pp",
+    "weightLbs": 2,
+    "damageDice": "1d6",
+    "damageType": "Perforante",
+    "stealthDisadvantage": false,
+    "properties": [
+      "Arrojadiza (alcance 30/120)"
+    ],
+    "description": "Lanza arrojadiza ligera."
+  },
+  {
+    "name": "Lanza",
+    "slug": "lanza",
+    "category": "Arma sencilla cuerpo a cuerpo",
+    "costCopper": 100,
+    "costDisplay": "1 po",
+    "weightLbs": 3,
+    "damageDice": "1d6",
+    "damageType": "Perforante",
+    "stealthDisadvantage": false,
+    "properties": [
+      "Arrojadiza (alcance 20/60)",
+      "Versátil (1d8)"
+    ],
+    "description": "Arma básica con asta de madera y punta afilada."
+  },
+  {
+    "name": "Martillo ligero",
+    "slug": "martillo-ligero",
+    "category": "Arma sencilla cuerpo a cuerpo",
+    "costCopper": 200,
+    "costDisplay": "2 po",
+    "weightLbs": 2,
+    "damageDice": "1d4",
+    "damageType": "Contundente",
+    "stealthDisadvantage": false,
+    "properties": [
+      "Ligera",
+      "Arrojadiza (alcance 20/60)"
+    ],
+    "description": "Martillo balanceado arrojadizo."
+  },
+  {
+    "name": "Maza",
+    "slug": "maza",
+    "category": "Arma sencilla cuerpo a cuerpo",
+    "costCopper": 500,
+    "costDisplay": "5 po",
+    "weightLbs": 4,
+    "damageDice": "1d6",
+    "damageType": "Contundente",
+    "stealthDisadvantage": false,
+    "properties": [],
+    "description": "Asta resistente con cabeza pesada de metal."
+  },
+  {
+    "name": "Arco corto",
+    "slug": "arco-corto",
+    "category": "Arma sencilla a distancia",
+    "costCopper": 2500,
+    "costDisplay": "25 po",
+    "weightLbs": 2,
+    "damageDice": "1d6",
+    "damageType": "Perforante",
+    "stealthDisadvantage": false,
+    "properties": [
+      "Munición (alcance 80/320)",
+      "Dos manos"
+    ],
+    "description": "Arco de madera ágil y portátil."
+  },
+  {
+    "name": "Ballesta ligera",
+    "slug": "ballesta-ligera",
+    "category": "Arma sencilla a distancia",
+    "costCopper": 2500,
+    "costDisplay": "25 po",
+    "weightLbs": 5,
+    "damageDice": "1d8",
+    "damageType": "Perforante",
+    "stealthDisadvantage": false,
+    "properties": [
+      "Munición (alcance 80/320)",
+      "Carga",
+      "Dos manos"
+    ],
+    "description": "Mecanismo de disparo de virotes con tensión."
+  },
+  {
+    "name": "Espada larga",
+    "slug": "espada-larga",
+    "category": "Arma marcial cuerpo a cuerpo",
+    "costCopper": 1500,
+    "costDisplay": "15 po",
+    "weightLbs": 3,
+    "damageDice": "1d8",
+    "damageType": "Cortante",
+    "stealthDisadvantage": false,
+    "properties": [
+      "Versátil (1d10)"
+    ],
+    "description": "Espada de doble filo clásica para combatientes marciales."
+  },
+  {
+    "name": "Espada corta",
+    "slug": "espada-corta",
+    "category": "Arma marcial cuerpo a cuerpo",
+    "costCopper": 1000,
+    "costDisplay": "10 po",
+    "weightLbs": 2,
+    "damageDice": "1d6",
+    "damageType": "Perforante",
+    "stealthDisadvantage": false,
+    "properties": [
+      "Sutil",
+      "Ligera"
+    ],
+    "description": "Espada ligera ideal para combatientes diestros y pícaros."
+  },
+  {
+    "name": "Mandoble",
+    "slug": "mandoble",
+    "category": "Arma marcial cuerpo a cuerpo",
+    "costCopper": 5000,
+    "costDisplay": "50 po",
+    "weightLbs": 6,
+    "damageDice": "2d6",
+    "damageType": "Cortante",
+    "stealthDisadvantage": false,
+    "properties": [
+      "Pesada",
+      "Dos manos"
+    ],
+    "description": "Espada masiva que requiere ambas manos para asestar golpes devastadores."
+  },
+  {
+    "name": "Gran hacha",
+    "slug": "gran-hacha",
+    "category": "Arma marcial cuerpo a cuerpo",
+    "costCopper": 3000,
+    "costDisplay": "30 po",
+    "weightLbs": 7,
+    "damageDice": "1d12",
+    "damageType": "Cortante",
+    "stealthDisadvantage": false,
+    "properties": [
+      "Pesada",
+      "Dos manos"
+    ],
+    "description": "Hacha de doble hoja favorita de bárbaros y guerreros feroces."
+  },
+  {
+    "name": "Rapier (Estoque)",
+    "slug": "rapier",
+    "category": "Arma marcial cuerpo a cuerpo",
+    "costCopper": 2500,
+    "costDisplay": "25 po",
+    "weightLbs": 2,
+    "damageDice": "1d8",
+    "damageType": "Perforante",
+    "stealthDisadvantage": false,
+    "properties": [
+      "Sutil"
+    ],
+    "description": "Espada fina de estocada que favorece la precisión sobre la fuerza bruta."
+  },
+  {
+    "name": "Alabarda",
+    "slug": "alabarda",
+    "category": "Arma marcial cuerpo a cuerpo",
+    "costCopper": 2000,
+    "costDisplay": "20 po",
+    "weightLbs": 6,
+    "damageDice": "1d10",
+    "damageType": "Cortante",
+    "stealthDisadvantage": false,
+    "properties": [
+      "Pesada",
+      "Alcance",
+      "Dos manos"
+    ],
+    "description": "Asta larga con cabeza de hacha y púa superior para golpear a 10 pies de distancia."
+  },
+  {
+    "name": "Cimitarra",
+    "slug": "cimitarra",
+    "category": "Arma marcial cuerpo a cuerpo",
+    "costCopper": 2500,
+    "costDisplay": "25 po",
+    "weightLbs": 3,
+    "damageDice": "1d6",
+    "damageType": "Cortante",
+    "stealthDisadvantage": false,
+    "properties": [
+      "Sutil",
+      "Ligera"
+    ],
+    "description": "Espada curva de un solo filo ágil para combate a dos armas."
+  },
+  {
+    "name": "Arco largo",
+    "slug": "arco-largo",
+    "category": "Arma marcial a distancia",
+    "costCopper": 5000,
+    "costDisplay": "50 po",
+    "weightLbs": 2,
+    "damageDice": "1d8",
+    "damageType": "Perforante",
+    "stealthDisadvantage": false,
+    "properties": [
+      "Munición (alcance 150/600)",
+      "Pesada",
+      "Dos manos"
+    ],
+    "description": "Arco de gran alcance para arqueros entrenados."
+  },
+  {
+    "name": "Ballesta pesada",
+    "slug": "ballesta-pesada",
+    "category": "Arma marcial a distancia",
+    "costCopper": 5000,
+    "costDisplay": "50 po",
+    "weightLbs": 18,
+    "damageDice": "1d10",
+    "damageType": "Perforante",
+    "stealthDisadvantage": false,
+    "properties": [
+      "Munición (alcance 100/400)",
+      "Carga",
+      "Pesada",
+      "Dos manos"
+    ],
+    "description": "Poderosa ballesta de asedio y disparo de alta penetración."
+  },
+  {
+    "name": "Poción de Curación",
+    "slug": "pocion-de-curacion",
+    "category": "Pociones",
+    "costCopper": 5000,
+    "costDisplay": "50 po",
+    "weightLbs": 0.5,
+    "stealthDisadvantage": false,
+    "properties": [
+      "Consumible",
+      "Poción"
+    ],
+    "description": "Líquido rojo mágico brillante. Al beberlo como acción, recuperas 2d4 + 2 Puntos de Golpe."
+  },
+  {
+    "name": "Poción de Curación Mayor",
+    "slug": "pocion-de-curacion-mayor",
+    "category": "Pociones",
+    "costCopper": 15000,
+    "costDisplay": "150 po",
+    "weightLbs": 0.5,
+    "stealthDisadvantage": false,
+    "properties": [
+      "Consumible",
+      "Poción"
+    ],
+    "description": "Al beberla como acción, recuperas 4d4 + 4 Puntos de Golpe."
+  },
+  {
+    "name": "Poción de Curación Superior",
+    "slug": "pocion-de-curacion-superior",
+    "category": "Pociones",
+    "costCopper": 45000,
+    "costDisplay": "450 po",
+    "weightLbs": 0.5,
+    "stealthDisadvantage": false,
+    "properties": [
+      "Consumible",
+      "Poción"
+    ],
+    "description": "Al beberla como acción, recuperas 8d4 + 8 Puntos de Golpe."
+  },
+  {
+    "name": "Poción de Curación Suprema",
+    "slug": "pocion-de-curacion-suprema",
+    "category": "Pociones",
+    "costCopper": 135000,
+    "costDisplay": "1350 po",
+    "weightLbs": 0.5,
+    "stealthDisadvantage": false,
+    "properties": [
+      "Consumible",
+      "Poción"
+    ],
+    "description": "Al beberla como acción, recuperas 10d4 + 20 Puntos de Golpe."
+  },
+  {
+    "name": "Antídoto (Antitoxina)",
+    "slug": "antidoto-antitoxina",
+    "category": "Pociones",
+    "costCopper": 5000,
+    "costDisplay": "50 po",
+    "weightLbs": 0.1,
+    "stealthDisadvantage": false,
+    "properties": [
+      "Consumible",
+      "Poción"
+    ],
+    "description": "Al beberlo, cura instantáneamente el estado Envenenado y otorga ventaja en salvaciones contra veneno durante 1 hora."
+  },
+  {
+    "name": "Poción de Invisibilidad",
+    "slug": "pocion-de-invisibilidad",
+    "category": "Pociones",
+    "costCopper": 20000,
+    "costDisplay": "200 po",
+    "weightLbs": 0.5,
+    "stealthDisadvantage": false,
+    "properties": [
+      "Consumible",
+      "Poción"
+    ],
+    "description": "Te vuelves invisible junto con el equipo que vistas o lleves durante 1 hora (o hasta que ataques o lances un conjuro)."
+  },
+  {
+    "name": "Poción de Velocidad",
+    "slug": "pocion-de-velocidad",
+    "category": "Pociones",
+    "costCopper": 40000,
+    "costDisplay": "400 po",
+    "weightLbs": 0.5,
+    "stealthDisadvantage": false,
+    "properties": [
+      "Consumible",
+      "Poción"
+    ],
+    "description": "Otorga el efecto del conjuro Acelerar (+2 CA, velocidad duplicada y acción adicional) durante 1 minuto sin requerir concentración."
+  },
+  {
+    "name": "Poción de Heroísmo",
+    "slug": "pocion-de-heroismo",
+    "category": "Pociones",
+    "costCopper": 18000,
+    "costDisplay": "180 po",
+    "weightLbs": 0.5,
+    "stealthDisadvantage": false,
+    "properties": [
+      "Consumible",
+      "Poción"
+    ],
+    "description": "Ganas 10 Puntos de Golpe temporales y el beneficio del conjuro Bendición durante 1 hora."
+  },
+  {
+    "name": "Poción de Vitalidad",
+    "slug": "pocion-de-vitalidad",
+    "category": "Pociones",
+    "costCopper": 50000,
+    "costDisplay": "500 po",
+    "weightLbs": 0.5,
+    "stealthDisadvantage": false,
+    "properties": [
+      "Consumible",
+      "Poción"
+    ],
+    "description": "Remueve todo cansancio, venenos y enfermedades, y restaura los Puntos de Golpe al máximo."
+  },
+  {
+    "name": "Antorcha",
+    "slug": "antorcha",
+    "category": "Equipo de aventuras",
+    "costCopper": 1,
+    "costDisplay": "1 pc",
+    "weightLbs": 1,
+    "stealthDisadvantage": false,
+    "properties": [
+      "Iluminación"
+    ],
+    "description": "Arde durante 1 hora proporcionando luz brillante en un radio de 20 pies y luz tenue 20 pies adicionales."
+  },
+  {
+    "name": "Ración de Viaje (1 día)",
+    "slug": "racion-de-viaje",
+    "category": "Equipo de aventuras",
+    "costCopper": 50,
+    "costDisplay": "5 pp",
+    "weightLbs": 2,
+    "stealthDisadvantage": false,
+    "properties": [
+      "Consumible"
+    ],
+    "description": "Alimentos secos, cecina y frutos secos adecuados para viajes prolongados."
+  },
+  {
+    "name": "Odre de Agua",
+    "slug": "odre-de-agua",
+    "category": "Equipo de aventuras",
+    "costCopper": 20,
+    "costDisplay": "2 pp",
+    "weightLbs": 5,
+    "stealthDisadvantage": false,
+    "properties": [
+      "Consumible"
+    ],
+    "description": "Contenedor de cuero que alberga 4 pintas de líquido."
+  },
+  {
+    "name": "Cuerda de Cáñamo (50 pies)",
+    "slug": "cuerda-de-canamo-50ft",
+    "category": "Equipo de aventuras",
+    "costCopper": 100,
+    "costDisplay": "1 po",
+    "weightLbs": 10,
+    "stealthDisadvantage": false,
+    "properties": [
+      "Herramienta"
+    ],
+    "description": "Cuerda resistente de cáñamo con 2 PG y CD 17 para romperla."
+  },
+  {
+    "name": "Yesca y Pedernal",
+    "slug": "yesca-y-pedernal",
+    "category": "Equipo de aventuras",
+    "costCopper": 50,
+    "costDisplay": "5 pp",
+    "weightLbs": 1,
+    "stealthDisadvantage": false,
+    "properties": [
+      "Herramienta"
+    ],
+    "description": "Caja pequeña de latón que contiene pedernal, eslabón y yesca seca para encender fuego con rapidez."
+  },
+  {
+    "name": "Herramientas de Ladrón",
+    "slug": "herramientas-de-ladron",
+    "category": "Herramientas",
+    "costCopper": 2500,
+    "costDisplay": "25 po",
+    "weightLbs": 1,
+    "stealthDisadvantage": false,
+    "properties": [
+      "Herramienta"
+    ],
+    "description": "Ganzúas, limas, alicates y espejo pequeño para abrir cerraduras y desarmar trampas."
+  }
+]

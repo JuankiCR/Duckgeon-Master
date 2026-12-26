@@ -1,0 +1,40 @@
+{
+  "name": "duckgeon-master-v2",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "next dev --turbopack",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "srd:migrate": "node scripts/migrate-srd-seeds.mjs",
+    "appwrite:setup": "node scripts/setup-appwrite-v2.mjs",
+    "appwrite:seed": "node scripts/seed-appwrite-srd.mjs"
+  },
+  "dependencies": {
+    "appwrite": "^30.1.0",
+    "konva": "^10.14.0",
+    "lucide-react": "^1.96.0",
+    "next": "^15.5.0",
+    "node-appwrite": "^33.1.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-konva": "19.2.7",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.11",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "eslint": "^9.0.0",
+    "eslint-config-next": "^15.5.0",
+    "tailwindcss": "^4.1.11",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.0"
+  }
+}

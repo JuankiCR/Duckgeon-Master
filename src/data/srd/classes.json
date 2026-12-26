@@ -1,0 +1,250 @@
+[
+  {
+    "name": "Bárbaro",
+    "slug": "barbaro",
+    "hitDie": 12,
+    "primaryAbility": "Fuerza",
+    "savingThrows": [
+      "FUE",
+      "CON"
+    ],
+    "armorProficiencies": [
+      "Armadura ligera",
+      "Armadura media",
+      "Escudos"
+    ],
+    "weaponProficiencies": [
+      "Armas sencillas",
+      "Armas marciales"
+    ],
+    "spellcastingAbility": null,
+    "description": "Un feroz guerrero de trasfondo primitivo capaz de entrar en una furia combativa devastadora."
+  },
+  {
+    "name": "Bardo",
+    "slug": "bardo",
+    "hitDie": 8,
+    "primaryAbility": "Carisma",
+    "savingThrows": [
+      "DES",
+      "CAR"
+    ],
+    "armorProficiencies": [
+      "Armadura ligera"
+    ],
+    "weaponProficiencies": [
+      "Armas sencillas",
+      "Ballesta de mano",
+      "Espada corta",
+      "Espada larga",
+      "Estoques"
+    ],
+    "spellcastingAbility": "CAR",
+    "description": "Un maestro de la música y la magia de las palabras capaz de inspirar aliados y manipular la realidad."
+  },
+  {
+    "name": "Clérigo",
+    "slug": "clerigo",
+    "hitDie": 8,
+    "primaryAbility": "Sabiduría",
+    "savingThrows": [
+      "SAB",
+      "CAR"
+    ],
+    "armorProficiencies": [
+      "Armadura ligera",
+      "Armadura media",
+      "Escudos"
+    ],
+    "weaponProficiencies": [
+      "Armas sencillas"
+    ],
+    "spellcastingAbility": "SAB",
+    "description": "Un campeón sacerdotal que empuña la magia divina al servicio de un poder superior."
+  },
+  {
+    "name": "Druida",
+    "slug": "druida",
+    "hitDie": 8,
+    "primaryAbility": "Sabiduría",
+    "savingThrows": [
+      "INT",
+      "SAB"
+    ],
+    "armorProficiencies": [
+      "Armadura ligera",
+      "Armadura media",
+      "Escudos (no de metal)"
+    ],
+    "weaponProficiencies": [
+      "Bastones",
+      "Cimitarras",
+      "Dagas",
+      "Dardos",
+      "Hondas",
+      "Jabalinas",
+      "Lanzas",
+      "Mazas"
+    ],
+    "spellcastingAbility": "SAB",
+    "description": "Un sacerdote de la Antigua Fe que adopta formas de bestias salvajes y domina las fuerzas de la naturaleza."
+  },
+  {
+    "name": "Guerrero",
+    "slug": "guerrero",
+    "hitDie": 10,
+    "primaryAbility": "Fuerza o Destreza",
+    "savingThrows": [
+      "FUE",
+      "CON"
+    ],
+    "armorProficiencies": [
+      "Todas las armaduras",
+      "Escudos"
+    ],
+    "weaponProficiencies": [
+      "Armas sencillas",
+      "Armas marciales"
+    ],
+    "spellcastingAbility": null,
+    "description": "Un maestro del combate marcial competente con una amplia variedad de armas y armaduras."
+  },
+  {
+    "name": "Monje",
+    "slug": "monje",
+    "hitDie": 8,
+    "primaryAbility": "Destreza y Sabiduría",
+    "savingThrows": [
+      "FUE",
+      "DES"
+    ],
+    "armorProficiencies": [],
+    "weaponProficiencies": [
+      "Armas sencillas",
+      "Espadas cortas"
+    ],
+    "spellcastingAbility": null,
+    "description": "Un maestro de las artes marciales que canaliza el poder del ki para proezas sobrehumanas."
+  },
+  {
+    "name": "Paladín",
+    "slug": "paladin",
+    "hitDie": 10,
+    "primaryAbility": "Fuerza y Carisma",
+    "savingThrows": [
+      "SAB",
+      "CAR"
+    ],
+    "armorProficiencies": [
+      "Todas las armaduras",
+      "Escudos"
+    ],
+    "weaponProficiencies": [
+      "Armas sencillas",
+      "Armas marciales"
+    ],
+    "spellcastingAbility": "CAR",
+    "description": "Un guerrero sagrado vinculado por un juramento inquebrantable que canaliza poder divino."
+  },
+  {
+    "name": "Explorador",
+    "slug": "explorador",
+    "hitDie": 10,
+    "primaryAbility": "Destreza y Sabiduría",
+    "savingThrows": [
+      "FUE",
+      "DES"
+    ],
+    "armorProficiencies": [
+      "Armadura ligera",
+      "Armadura media",
+      "Escudos"
+    ],
+    "weaponProficiencies": [
+      "Armas sencillas",
+      "Armas marciales"
+    ],
+    "spellcastingAbility": "SAB",
+    "description": "Un rastreador y cazador experto en los límites de la civilización y el combate táctico."
+  },
+  {
+    "name": "Pícaro",
+    "slug": "picaro",
+    "hitDie": 8,
+    "primaryAbility": "Destreza",
+    "savingThrows": [
+      "DES",
+      "INT"
+    ],
+    "armorProficiencies": [
+      "Armadura ligera"
+    ],
+    "weaponProficiencies": [
+      "Armas sencillas",
+      "Ballestas de mano",
+      "Espadas cortas",
+      "Espadas largas",
+      "Estoques"
+    ],
+    "spellcastingAbility": null,
+    "description": "Un bribón sigiloso y experto que utiliza el engaño, la agilidad y los ataques furtivos mortales."
+  },
+  {
+    "name": "Hechicero",
+    "slug": "hechicero",
+    "hitDie": 6,
+    "primaryAbility": "Carisma",
+    "savingThrows": [
+      "CON",
+      "CAR"
+    ],
+    "armorProficiencies": [],
+    "weaponProficiencies": [
+      "Ballestas ligeras",
+      "Bastones",
+      "Dagas",
+      "Dardos",
+      "Hondas"
+    ],
+    "spellcastingAbility": "CAR",
+    "description": "Un lanzador de conjuros con magia innata concedida por una bendición o linaje fantástico."
+  },
+  {
+    "name": "Brujo",
+    "slug": "brujo",
+    "hitDie": 8,
+    "primaryAbility": "Carisma",
+    "savingThrows": [
+      "SAB",
+      "CAR"
+    ],
+    "armorProficiencies": [
+      "Armadura ligera"
+    ],
+    "weaponProficiencies": [
+      "Armas sencillas"
+    ],
+    "spellcastingAbility": "CAR",
+    "description": "Un portador de magia derivada de un pacto con una entidad de otro mundo."
+  },
+  {
+    "name": "Mago",
+    "slug": "mago",
+    "hitDie": 6,
+    "primaryAbility": "Inteligencia",
+    "savingThrows": [
+      "INT",
+      "SAB"
+    ],
+    "armorProficiencies": [],
+    "weaponProficiencies": [
+      "Ballestas ligeras",
+      "Bastones",
+      "Dagas",
+      "Dardos",
+      "Hondas"
+    ],
+    "spellcastingAbility": "INT",
+    "description": "Un erudito de las artes arcanas capaz de manipular la realidad mediante el estudio y conjuros en su grimorio."
+  }
+]
