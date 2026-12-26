@@ -126,6 +126,7 @@ export async function commitChestLootAtomic(params: {
         lootJson: JSON.stringify({
           copper: result.chest.copper,
           items: result.chest.items,
+          ...(result.chest.lockDc !== undefined ? { lockDc: result.chest.lockDc } : {}),
         }),
       },
     },

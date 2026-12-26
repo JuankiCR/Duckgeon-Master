@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import { Sparkles } from "lucide-react";
 import {
   canCharacterLevelUp,
-  createDefaultEngineRegistries,
   deriveEffectiveCharacterStats,
   formatCopperDisplay,
   getXpProgress,
@@ -18,13 +17,12 @@ import { SHARED_BACKGROUND_REGISTRY } from "@/store/workshopStore";
 import { useMapStore } from "@/store/mapStore";
 import { useSessionHudStore } from "@/store/sessionHudStore";
 import { getTokenRoleMeta } from "@/ui/hud/roleFrame";
+import { VTT_ENGINE_REGISTRIES } from "@/components/vtt/useBattlemapDerivedState";
 import type { VttSyncAction } from "@/components/vtt/useCampaignVttSync";
 import { CharacterSkillsPanel } from "./CharacterSkillsPanel";
 import { DmSheetControls } from "./DmSheetControls";
 import { LevelUpModal } from "./LevelUpModal";
 import { TradeResourcesPanel } from "./TradeResourcesPanel";
-
-const engineRegistries = createDefaultEngineRegistries();
 
 interface CharacterSheetWidgetProps {
   onSyncAction?: (action: VttSyncAction) => Promise<unknown>;
@@ -66,8 +64,8 @@ export function CharacterSheetWidget({ onSyncAction }: CharacterSheetWidgetProps
     return deriveEffectiveCharacterStats(
       activeSheet,
       SHARED_ITEM_REGISTRY,
-      engineRegistries,
-      { lighting: scene.lighting, weather: engineRegistries.weathers.get(scene.weatherId) },
+      VTT_ENGINE_REGISTRIES,
+      { lighting: scene.lighting, weather: VTT_ENGINE_REGISTRIES.weathers.get(scene.weatherId) },
       SHARED_BACKGROUND_REGISTRY
     );
   }, [activeSheet, scene]);
@@ -86,8 +84,8 @@ export function CharacterSheetWidget({ onSyncAction }: CharacterSheetWidgetProps
     const d = deriveEffectiveCharacterStats(
       sheet,
       SHARED_ITEM_REGISTRY,
-      engineRegistries,
-      { lighting: scene.lighting, weather: engineRegistries.weathers.get(scene.weatherId) },
+      VTT_ENGINE_REGISTRIES,
+      { lighting: scene.lighting, weather: VTT_ENGINE_REGISTRIES.weathers.get(scene.weatherId) },
       SHARED_BACKGROUND_REGISTRY
     );
     useMapStore.setState((state) => ({
@@ -102,6 +100,9 @@ export function CharacterSheetWidget({ onSyncAction }: CharacterSheetWidgetProps
               speedFeet: d.effectiveSpeedFeet,
               activeEffectIds: sheet.activeEffectIds,
               senses: d.effectiveVision.activeSenses,
+              ...(d.evaluatedModifiers.lightRadiusFeet > 0
+                ? { lightRadiusFeet: d.evaluatedModifiers.lightRadiusFeet }
+                : {}),
             }
           : t
       ),

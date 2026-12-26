@@ -371,6 +371,26 @@ export function drawTerrainDetail(
       }
       return;
     }
+    case "hazard_magical_darkness": {
+      drawPolygonPath(ctx, poly);
+      ctx.fillStyle = "rgba(46, 16, 101, 0.72)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(167, 139, 250, 0.55)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.45, 0, Math.PI * 1.45);
+      ctx.stroke();
+      return;
+    }
+    case "floor_torchlight": {
+      const grad = ctx.createRadialGradient(cx, cy, r * 0.08, cx, cy, r * 0.9);
+      grad.addColorStop(0, "rgba(253, 224, 71, 0.45)");
+      grad.addColorStop(1, "rgba(245, 158, 11, 0)");
+      ctx.fillStyle = grad;
+      drawPolygonPath(ctx, poly);
+      ctx.fill();
+      return;
+    }
     default: {
       if (def.category === "difficult") {
         drawPolygonPath(ctx, poly);

@@ -33,6 +33,8 @@ export interface WizardClassOption {
 interface Props {
   name: string;
   onNameChange: (v: string) => void;
+  level: number;
+  onLevelChange: (lvl: number) => void;
   avatarUrl: string;
   onAvatarChange: (url: string) => void;
   creationMode: "free" | "campaign";
@@ -151,10 +153,20 @@ export function WizardStepIdentity(p: Props) {
 
       {inlineErr && <p className="dm-error-shake rounded border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-200">{inlineErr}</p>}
 
-      <label className="block space-y-1 text-xs text-slate-300">
-        <span className="font-semibold text-white">Nombre del personaje *</span>
-        <input value={p.name} onChange={(e) => p.onNameChange(e.target.value)} placeholder="Ej. Lyra Vientolargo" className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-500" />
-      </label>
+      <div className="grid gap-3 sm:grid-cols-[1fr_140px]">
+        <label className="block space-y-1 text-xs text-slate-300">
+          <span className="font-semibold text-white">Nombre del personaje *</span>
+          <input value={p.name} onChange={(e) => p.onNameChange(e.target.value)} placeholder="Ej. Lyra Vientolargo" className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-500" />
+        </label>
+        <label className="block space-y-1 text-xs text-slate-300">
+          <span className="font-semibold text-white">Nivel inicial</span>
+          <select value={p.level} onChange={(e) => p.onLevelChange(Number(e.target.value))} className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-500">
+            {Array.from({ length: 20 }, (_, i) => i + 1).map((lvl) => (
+              <option key={lvl} value={lvl}>Nivel {lvl}</option>
+            ))}
+          </select>
+        </label>
+      </div>
 
       <div className="space-y-1.5">
         <h3 className="text-xs font-semibold tracking-wide text-slate-300 uppercase">Raza ({p.races.length})</h3>

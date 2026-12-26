@@ -8,6 +8,12 @@ import {
 import type { TerrainRegistry } from "./terrain";
 import { cellKey, sameCell, type CellCoord, type IGridGeometry } from "./types";
 
+export interface LightSourceOnMap {
+  coord: CellCoord;
+  brightRadiusFeet: number;
+  dimRadiusFeet?: number;
+}
+
 export interface LineOfSightOptions {
   geometry: IGridGeometry;
   origin: CellCoord;
@@ -18,6 +24,7 @@ export interface LineOfSightOptions {
   baseSenses: readonly VisionSense[];
   activeEffects?: readonly StatusEffectDefinition[];
   environment: SceneVisionEnvironment;
+  lightSources?: readonly LightSourceOnMap[];
 }
 
 export interface LineOfSightResult {
@@ -30,6 +37,7 @@ export interface LineOfSightResult {
  * - el pipeline extensible `resolveEffectiveVision` (sentidos, Darkvision, Cegado, climas, luz)
  * - la geometría activa (Hexagonal o Cuadrada)
  * - la propiedad `blocksVision` del `TerrainRegistry`
+ * - fuentes de luz dinámicas y zonas pintadas de oscuridad mágica
  */
 export function calculateLineOfSight(
   options: LineOfSightOptions
@@ -44,6 +52,7 @@ export function calculateLineOfSight(
     baseSenses,
     activeEffects = [],
     environment,
+    lightSources = [],
   } = options;
 
   const vision = resolveEffectiveVision(baseSenses, activeEffects, environment);
@@ -53,10 +62,56 @@ export function calculateLineOfSight(
     visibleKeys.add(cellKey(origin));
   }
 
-  const radiusCells = Math.floor(vision.effectiveRangeFeet / geometry.feetPerCell);
+  const canPierceMagicalDarkness = vision.activeSenses.some(
+    (s) =>
+      s.type === "truesight" ||
+      s.type === "blindsight" ||
+      Boolean(s.piercesMagicalDarkness)
+  );
+
+  const hasSceneLightTiles = Object.values(tiles).some(
+    (id) =>
+      id === "floor_torchlight" ||
+      id === "hazard_fire" ||
+      id === "hazard_brazier"
+  );
+  const hasAnyLight =
+    environment.lighting === "darkness" &&
+    (lightSources.length > 0 || hasSceneLightTiles);
+
+  const normalSightCapFeet = hasAnyLight
+    ? resolveEffectiveVision(baseSenses, activeEffects, {
+        ...environment,
+        lighting: "bright",
+      }).effectiveRangeFeet
+    : vision.effectiveRangeFeet;
+
+  const scanRangeFeet = hasAnyLight
+    ? Math.max(vision.effectiveRangeFeet, normalSightCapFeet)
+    : vision.effectiveRangeFeet;
+
+  const radiusCells = Math.floor(scanRangeFeet / geometry.feetPerCell);
   if (radiusCells <= 0) {
     return { visibleKeys, vision };
   }
+
+  const isCellIlluminated = (coord: CellCoord): boolean => {
+    const tid = tiles[cellKey(coord)];
+    if (
+      tid === "floor_torchlight" ||
+      tid === "hazard_fire" ||
+      tid === "hazard_brazier"
+    ) {
+      return true;
+    }
+    for (const src of lightSources) {
+      const total = src.brightRadiusFeet + (src.dimRadiusFeet ?? 0);
+      if (total > 0 && geometry.distanceFeet(src.coord, coord) <= total) {
+        return true;
+      }
+    }
+    return false;
+  };
 
   const candidates = geometry.getRange(origin, radiusCells);
   for (const target of candidates) {
@@ -67,10 +122,28 @@ export function calculateLineOfSight(
     const ray = geometry.getLine(origin, target);
     for (const step of ray) {
       if (!geometry.isWithinBounds(step, cols, rows)) break;
-      visibleKeys.add(cellKey(step));
+
+      const stepKey = cellKey(step);
+      const tileId = tiles[stepKey];
+      if (
+        tileId === "hazard_magical_darkness" &&
+        !canPierceMagicalDarkness &&
+        !sameCell(step, origin)
+      ) {
+        break;
+      }
+
+      const distFeet = geometry.distanceFeet(origin, step);
+      const isVisibleHere =
+        distFeet <= vision.effectiveRangeFeet ||
+        (hasAnyLight &&
+          distFeet <= normalSightCapFeet &&
+          isCellIlluminated(step));
+      if (isVisibleHere) {
+        visibleKeys.add(stepKey);
+      }
 
       if (!sameCell(step, origin)) {
-        const tileId = tiles[cellKey(step)];
         if (tileId && terrainRegistry.get(tileId)?.blocksVision) {
           break; // Se ve la pared/puerta, pero no lo que hay detrás
         }

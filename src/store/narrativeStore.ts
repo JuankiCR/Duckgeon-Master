@@ -274,6 +274,8 @@ export interface NarrativeStoreState {
   unlockQuestClue: (questId: string, clueId: string) => void;
   addTimelineEntry: (entry: Omit<StoryTimelineEntry, "id">) => void;
   upsertIdentity: (identity: ActorIdentityRecord) => void;
+  upsertQuest: (quest: CampaignQuest) => void;
+  upsertDialogue: (dialogue: DialogueTree) => void;
   clearNarrativeState: () => void;
   hydrateNarrative: (payload: {
     identities?: ActorIdentityRecord[];
@@ -433,6 +435,26 @@ export const useNarrativeStore = create<NarrativeStoreState>((set, get) => ({
               i.entityId === identity.entityId ? identity : i
             )
           : [...state.identities, identity],
+      };
+    }),
+
+  upsertQuest: (quest) =>
+    set((state) => {
+      const exists = state.quests.some((q) => q.id === quest.id);
+      return {
+        quests: exists
+          ? state.quests.map((q) => (q.id === quest.id ? quest : q))
+          : [...state.quests, quest],
+      };
+    }),
+
+  upsertDialogue: (dialogue) =>
+    set((state) => {
+      const exists = state.dialogues.some((d) => d.id === dialogue.id);
+      return {
+        dialogues: exists
+          ? state.dialogues.map((d) => (d.id === dialogue.id ? dialogue : d))
+          : [...state.dialogues, dialogue],
       };
     }),
 

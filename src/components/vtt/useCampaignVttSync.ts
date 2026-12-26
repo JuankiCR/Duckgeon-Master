@@ -15,6 +15,7 @@ import {
   type InitiativeEntry,
 } from "@/store/sessionHudStore";
 import { useNarrativeStore } from "@/store/narrativeStore";
+import { useWorkshopStore } from "@/store/workshopStore";
 import { playPingSound } from "@/ui/vtt/pingSound";
 import { parseIncomingPingMessage } from "@/ui/vtt/pingFormat";
 import type {
@@ -24,16 +25,21 @@ import type {
   CombatPhase,
   DialogueTree,
   InitiativeParticipant,
+  MemorialEntry,
+  MortalityPolicy,
   Shop,
   StoryTimelineEntry,
 } from "@engine";
 import {
   deserializeCharacter,
+  deserializeMemorialRow,
   deserializePlayerMessage,
   deserializeScene,
   deserializeToken,
+  safeJsonParse,
   type CampaignSummary,
   type CharacterRow,
+  type MemorialHallRow,
   type PlayerMessageRow,
   type ScenePublicRow,
   type TokenPublicRow,
@@ -165,6 +171,30 @@ export type VttSyncAction =
       channel: "general" | "combat" | "language" | "whisper";
       language?: string;
       senderName: string;
+    }
+  | {
+      type: "set_concentration";
+      tokenId: string;
+      spellName: string | null;
+    }
+  | {
+      type: "set_token_light";
+      tokenId: string;
+      lightRadiusFeet: number;
+    }
+  | {
+      type: "set_identity_visibility";
+      entityId: string;
+      mode: "player" | "all" | "hide";
+      targetUserId?: string;
+    }
+  | {
+      type: "record_character_fall";
+      characterId: string;
+      sceneId: string;
+      causeOfDeath: string;
+      sessionNumber?: number;
+      policy: MortalityPolicy;
     };
 
 interface CampaignSnapshotResponse {
@@ -194,6 +224,7 @@ interface CampaignSnapshotResponse {
     autoCombatOnSight?: boolean;
   };
   messages: HudMessage[];
+  memorialEntries?: MemorialEntry[];
   error?: string;
 }
 
@@ -236,10 +267,18 @@ export function useCampaignVttSync(campaignId: string | null, userId: string | n
         activeSceneId: data.campaign.activeSceneId || data.scenes[0]?.id || "",
         tokens: data.tokens,
       });
+      useMapStore.getState().setMortalityPolicy(data.campaign.mortalityPolicy);
+      void useWorkshopStore
+        .getState()
+        .loadRemotePacks()
+        .then(() => {
+          useWorkshopStore.getState().syncCampaignPacks(data.campaign.enabledPackIds);
+        });
       hydrateEconomy({
         sheets: data.characters,
         shops: data.shops ?? [],
         chests: data.chests ?? [],
+        memorialEntries: data.memorialEntries ?? [],
       });
       hydrateNarrative({
         identities: data.identities ?? [],
@@ -323,13 +362,22 @@ export function useCampaignVttSync(campaignId: string | null, userId: string | n
           activeSceneId?: string | null;
           sessionStatus?: string;
           name?: string;
+          mortalityPolicy?: MortalityPolicy;
+          enabledPackIdsJson?: string;
         }>(
           Channel.tablesdb(databaseId).table(TABLE_IDS.campaigns).row(campaignId),
           (ev) => {
             const p = ev.payload;
             if (!p) return;
             if (p.activeSceneId) setActiveScene(p.activeSceneId);
-            if (p.sessionStatus || p.name) {
+            if (p.mortalityPolicy) {
+              useMapStore.getState().setMortalityPolicy(p.mortalityPolicy);
+            }
+            if (p.enabledPackIdsJson) {
+              const ids = safeJsonParse<string[]>(p.enabledPackIdsJson, []);
+              useWorkshopStore.getState().syncCampaignPacks(ids);
+            }
+            if (p.sessionStatus || p.name || p.mortalityPolicy || p.enabledPackIdsJson) {
               setCampaign((prev) =>
                 prev
                   ? {
@@ -337,6 +385,10 @@ export function useCampaignVttSync(campaignId: string | null, userId: string | n
                       sessionStatus: p.sessionStatus ?? prev.sessionStatus,
                       name: p.name ?? prev.name,
                       activeSceneId: p.activeSceneId ?? prev.activeSceneId,
+                      mortalityPolicy: p.mortalityPolicy ?? prev.mortalityPolicy,
+                      enabledPackIds: p.enabledPackIdsJson
+                        ? safeJsonParse<string[]>(p.enabledPackIdsJson, prev.enabledPackIds)
+                        : prev.enabledPackIds,
                     }
                   : prev
               );
@@ -467,6 +519,123 @@ export function useCampaignVttSync(campaignId: string | null, userId: string | n
               const sheet = deserializeCharacter(ev.payload);
               charLookupRef.current.set(sheet.id, sheet);
               useEconomyStore.getState().upsertCharacterSheet(sheet);
+            },
+          })
+        );
+        cleanups.push(
+          await manager.subscribeCampaignTable<{
+            $id: string;
+            campaignId: string;
+            name: string;
+            buyMultiplier?: number;
+            sellMultiplier?: number;
+            inventoryJson: string;
+          }>({
+            databaseId,
+            tableId: TABLE_IDS.shops,
+            campaignId,
+            onEvent: (ev) => {
+              const p = ev.payload;
+              if (!p?.$id) return;
+              useEconomyStore.getState().upsertRemoteShop({
+                id: p.$id,
+                campaignId: p.campaignId,
+                name: p.name,
+                buyMultiplier: p.buyMultiplier ?? 1,
+                sellMultiplier: p.sellMultiplier ?? 0.5,
+                stock: safeJsonParse<Shop["stock"]>(p.inventoryJson, []),
+              });
+            },
+          })
+        );
+        cleanups.push(
+          await manager.subscribeCampaignTable<{
+            $id: string;
+            campaignId: string;
+            sceneId: string;
+            title: string;
+            isLocked: boolean;
+            isOpened: boolean;
+            lootJson: string;
+          }>({
+            databaseId,
+            tableId: TABLE_IDS.chestsPublic,
+            campaignId,
+            onEvent: (ev) => {
+              const p = ev.payload;
+              if (!p?.$id) return;
+              const loot = safeJsonParse<{
+                copper?: number;
+                items?: Chest["items"];
+                lockDc?: number;
+              }>(p.lootJson, {});
+              useEconomyStore.getState().upsertRemoteChest({
+                id: p.$id,
+                campaignId: p.campaignId,
+                sceneId: p.sceneId,
+                title: p.title,
+                isLocked: Boolean(p.isLocked),
+                isOpened: Boolean(p.isOpened),
+                copper: loot.copper ?? 0,
+                items: loot.items ?? [],
+                lockDc: loot.lockDc,
+              });
+            },
+          })
+        );
+        cleanups.push(
+          await manager.subscribeCampaignTable<MemorialHallRow>({
+            databaseId,
+            tableId: TABLE_IDS.memorialHall,
+            campaignId,
+            onEvent: (ev) => {
+              if (!ev.payload?.$id) return;
+              useEconomyStore
+                .getState()
+                .upsertRemoteMemorial(deserializeMemorialRow(ev.payload));
+            },
+          })
+        );
+        cleanups.push(
+          await manager.subscribeCampaignTable<{
+            $id: string;
+            payloadJson: string;
+          }>({
+            databaseId,
+            tableId: TABLE_IDS.questsPublic,
+            campaignId,
+            onEvent: (ev) => {
+              const quest = safeJsonParse<CampaignQuest | null>(
+                ev.payload?.payloadJson,
+                null
+              );
+              if (quest?.id) {
+                useNarrativeStore.getState().upsertQuest(quest);
+              }
+            },
+          })
+        );
+        cleanups.push(
+          await manager.subscribeCampaignTable<{
+            $id: string;
+            subjectType: string;
+            subjectId: string;
+            revealedJson: string;
+          }>({
+            databaseId,
+            tableId: TABLE_IDS.playerKnowledge,
+            campaignId,
+            targetUserId: userId,
+            onEvent: (ev) => {
+              const p = ev.payload;
+              if (!p || p.subjectType !== "identity") return;
+              const record = safeJsonParse<ActorIdentityRecord | null>(
+                p.revealedJson,
+                null
+              );
+              if (record?.entityId) {
+                useNarrativeStore.getState().upsertIdentity(record);
+              }
             },
           })
         );

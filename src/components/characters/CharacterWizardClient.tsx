@@ -13,9 +13,12 @@ import {
   getAbilityModifier,
   getClassSkillRule,
   getDefaultLanguagesForRace,
+  getHitDieFixedAverage,
   getLevel1SpellRules,
   getProficiencyBonus,
   getRecommendedStandardArray,
+  getSpellSlotsForClassLevel,
+  getXpThresholdForLevel,
   type AbilityRollSessionState,
   type AbilityScores,
   type CharacterSheet,
@@ -52,6 +55,7 @@ export function CharacterWizardClient() {
 
   const [step, setStep] = useState(1);
   const [name, setName] = useState("");
+  const [startingLevel, setStartingLevel] = useState(1);
   const [avatarUrl, setAvatarUrl] = useState("");
   const [raceSlug, setRaceSlug] = useState(races[0]?.slug ?? "humano");
   const [classSlug, setClassSlug] = useState(classes[0]?.slug ?? "guerrero");
@@ -132,7 +136,11 @@ export function CharacterWizardClient() {
   const isTwoHandedWeapon = Boolean(weaponDef?.weaponSpec?.twoHanded);
   const effectiveShield = !isTwoHandedWeapon && shieldEquipped;
   const effectiveAc = calculateArmorClass({ abilities: finalAbilities, armorBaseAc: armorDef?.armorSpec?.baseAc ?? null, armorDexCap: armorDef?.armorSpec?.dexCap ?? null, shieldEquipped: effectiveShield });
-  const startingHp = Math.max(1, selectedClass.hitDie + getAbilityModifier(finalAbilities.con));
+  const conMod = getAbilityModifier(finalAbilities.con);
+  const lvl1Hp = Math.max(1, selectedClass.hitDie + conMod);
+  const extraHpPerLevel = Math.max(1, getHitDieFixedAverage(selectedClass.hitDie) + conMod);
+  const startingHp = lvl1Hp + (startingLevel - 1) * extraHpPerLevel;
+  const startingXp = getXpThresholdForLevel(startingLevel);
   const initMod = getAbilityModifier(finalAbilities.dex);
 
   const toggle = (list: string[], setter: (v: string[]) => void, item: string, max: number) =>
@@ -177,9 +185,13 @@ export function CharacterWizardClient() {
       alignment, skillProficiencies: selectedBg.skillProficiencies, classSkillProficiencies: classSkills,
       selectedSpells: [...cantrips, ...level1Spells],
       backgroundGearNotes: selectedBg.startingEquipment.map((i) => `${i.quantity}x ${i.name}`),
-      level: 1, xp: 0, abilities: finalAbilities, maxHp: startingHp, currentHp: startingHp, tempHp: 0,
-      baseSpeedFeet: selectedRace.speed, hitDice: { face: selectedClass.hitDie, total: 1, available: 1 },
-      spellSlots: spellRules.isSpellcaster ? [{ level: 1, total: spellRules.level1Slots, used: 0 }] : [],
+      level: startingLevel, xp: startingXp, abilities: finalAbilities, maxHp: startingHp, currentHp: startingHp, tempHp: 0,
+      baseSpeedFeet: selectedRace.speed, hitDice: { face: selectedClass.hitDie, total: startingLevel, available: startingLevel },
+      spellSlots: (() => {
+        const scaled = getSpellSlotsForClassLevel(selectedClass.name, startingLevel);
+        if (scaled.length > 0) return scaled;
+        return spellRules.isSpellcaster ? [{ level: 1, total: spellRules.level1Slots, used: 0 }] : [];
+      })(),
       senses: [{ type: "normal", rangeFeet: 120 }],
       knownLanguages: Array.from(new Set([...defaultLangs, ...bonusLangs.slice(0, bonusLangsAllowed)])),
       activeEffectIds: selectedRace.traitsSummary.toLowerCase().includes("oscuridad") ? ["vision_en_la_oscuridad_60"] : [],
@@ -206,6 +218,7 @@ export function CharacterWizardClient() {
   const startEdit = (ch: CharacterSheet) => {
     setEditingId(ch.id);
     setName(ch.name);
+    setStartingLevel(Math.max(1, Math.min(20, ch.level || 1)));
     setAvatarUrl(ch.avatarUrl ?? "");
     setCreationMode(ch.campaignId ? "campaign" : "free");
     setSelectedCampaignId(ch.campaignId ?? "");
@@ -250,7 +263,7 @@ export function CharacterWizardClient() {
             {error && <p key={error} className="dm-error-shake rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">{error}</p>}
 
             <div key={safeStep} className="dm-step-enter">
-              {safeStep === 1 && <WizardStepIdentity name={name} onNameChange={setName} avatarUrl={avatarUrl} onAvatarChange={setAvatarUrl} creationMode={creationMode} onModeChange={setCreationMode} campaigns={campaigns} selectedCampaignId={selectedCampaignId} onSelectCampaign={setSelectedCampaignId} onJoinedCampaign={(c) => { setCampaigns((prev) => [c, ...prev.filter((x) => x.id !== c.id)]); setSelectedCampaignId(c.id); }} races={races} selectedRaceSlug={raceSlug} onSelectRace={setRaceSlug} classes={classes} selectedClassSlug={classSlug} onSelectClass={(slug) => { setClassSlug(slug); setClassSkills([]); setCantrips([]); setLevel1Spells([]); }} />}
+              {safeStep === 1 && <WizardStepIdentity name={name} onNameChange={setName} level={startingLevel} onLevelChange={setStartingLevel} avatarUrl={avatarUrl} onAvatarChange={setAvatarUrl} creationMode={creationMode} onModeChange={setCreationMode} campaigns={campaigns} selectedCampaignId={selectedCampaignId} onSelectCampaign={setSelectedCampaignId} onJoinedCampaign={(c) => { setCampaigns((prev) => [c, ...prev.filter((x) => x.id !== c.id)]); setSelectedCampaignId(c.id); }} races={races} selectedRaceSlug={raceSlug} onSelectRace={setRaceSlug} classes={classes} selectedClassSlug={classSlug} onSelectClass={(slug) => { setClassSlug(slug); setClassSkills([]); setCantrips([]); setLevel1Spells([]); }} />}
               {safeStep === 2 && <WizardStepBackground backgrounds={availableBackgrounds} selectedBackgroundId={selectedBg.id} onSelectBackground={(id) => { setBackgroundId(id); setClassSkills([]); }} className={selectedClass.name} classSkillRule={classSkillRule} selectedClassSkills={classSkills} onToggleClassSkill={(s) => toggle(classSkills, setClassSkills, s, classSkillRule.count)} alignment={alignment} onSelectAlignment={setAlignment} defaultLanguages={defaultLangs} bonusLanguagesAllowed={bonusLangsAllowed} selectedBonusLanguages={bonusLangs} onToggleBonusLanguage={(l) => toggle(bonusLangs, setBonusLangs, l, bonusLangsAllowed)} />}
               {safeStep === 3 && <WizardStepAbilities className={selectedClass.name} abilities={abilities} racialBonuses={racialBonuses} method={statMethod} rollSession={rollSession} onMethodChange={setStatMethod} onRollSessionChange={setRollSession} onChangeAbilities={setAbilities} />}
               {safeStep === 4 && <WizardStepGear background={selectedBg} selectedArmorId={armorId} onSelectArmor={setArmorId} shieldEquipped={effectiveShield} onToggleShield={() => setShieldEquipped((v) => !v)} selectedWeaponId={weaponId} onSelectWeapon={(nextId) => { setWeaponId(nextId); if (BUILTIN_ITEMS.find((i) => i.id === nextId)?.weaponSpec?.twoHanded) setShieldEquipped(false); }} effectiveAc={effectiveAc} />}
@@ -282,13 +295,13 @@ export function CharacterWizardClient() {
             <h2 className="font-semibold tracking-wide text-amber-300 uppercase">Vista previa</h2>
             <div className="flex items-center gap-3">
               {avatarUrl && <img src={avatarUrl} alt={name} className="h-11 w-11 rounded-full object-cover ring-1 ring-white/10" />}
-              <div><p className="text-base font-bold text-white">{name.trim() || "Sin nombre"}</p><p className="text-slate-400">{selectedRace.name} · {selectedClass.name} Nv.1</p></div>
+              <div><p className="text-base font-bold text-white">{name.trim() || "Sin nombre"}</p><p className="text-slate-400">{selectedRace.name} · {selectedClass.name} Nv.{startingLevel}</p></div>
             </div>
             <div className="grid grid-cols-2 gap-2 tabular-nums">
               <div className="rounded-lg bg-slate-950 p-2 text-center"><span className="block text-[10px] text-slate-500">PG</span><strong className="text-lg text-emerald-300">{startingHp}</strong></div>
               <div className="rounded-lg bg-slate-950 p-2 text-center"><span className="block text-[10px] text-slate-500">CA</span><strong className="text-lg text-sky-300">{effectiveAc}</strong></div>
               <div className="rounded-lg bg-slate-950 p-2 text-center"><span className="block text-[10px] text-slate-500">Iniciativa</span><strong className="text-sm text-white">{initMod >= 0 ? `+${initMod}` : initMod}</strong></div>
-              <div className="rounded-lg bg-slate-950 p-2 text-center"><span className="block text-[10px] text-slate-500">Comp.</span><strong className="text-sm text-amber-300">+{getProficiencyBonus(1)}</strong></div>
+              <div className="rounded-lg bg-slate-950 p-2 text-center"><span className="block text-[10px] text-slate-500">Comp.</span><strong className="text-sm text-amber-300">+{getProficiencyBonus(startingLevel)}</strong></div>
             </div>
             <p className="text-[11px] text-slate-400">{selectedBg.name} · {selectedBg.startingGold} po · Vel. {selectedRace.speed} pies</p>
           </aside>

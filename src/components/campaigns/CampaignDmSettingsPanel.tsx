@@ -30,6 +30,7 @@ export function CampaignDmSettingsPanel({
   const [name, setName] = useState(campaign.name);
   const [description, setDescription] = useState(campaign.description);
   const [status, setStatus] = useState(campaign.sessionStatus);
+  const [mortalityPolicy, setMortalityPolicy] = useState(campaign.mortalityPolicy);
   const [enabledPackIds, setEnabledPackIds] = useState<string[]>(campaign.enabledPackIds);
   const [allowAutoLevelUp, setAllowAutoLevelUp] = useState<boolean>(campaign.allowAutoLevelUp ?? true);
   const [busy, setBusy] = useState(false);
@@ -47,6 +48,7 @@ export function CampaignDmSettingsPanel({
       if (!res.ok || !json.campaign) throw new Error(json.error || "Error actualizando campaña.");
       onUpdated(json.campaign);
       setStatus(json.campaign.sessionStatus);
+      setMortalityPolicy(json.campaign.mortalityPolicy);
       setEnabledPackIds(json.campaign.enabledPackIds);
       if (typeof json.campaign.allowAutoLevelUp === "boolean") {
         setAllowAutoLevelUp(json.campaign.allowAutoLevelUp);
@@ -132,6 +134,14 @@ export function CampaignDmSettingsPanel({
           <span className="text-slate-400">Descripción</span>
           <textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
         </label>
+        <label className="space-y-1 sm:col-span-3">
+          <span className="text-slate-400">Política de mortalidad</span>
+          <select value={mortalityPolicy} onChange={(e) => setMortalityPolicy(e.target.value as typeof mortalityPolicy)} className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white">
+            <option value="standard">Estándar 5e</option>
+            <option value="gritty">Gritty (cadáver saqueable + Salón de los Caídos)</option>
+            <option value="permadeath">Permamuerte (ficha bloqueada + cadáver saqueable + Salón de los Caídos)</option>
+          </select>
+        </label>
         <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-slate-300 sm:col-span-3">
           <input
             type="checkbox"
@@ -183,6 +193,7 @@ export function CampaignDmSettingsPanel({
               name: name.trim(),
               description: description.trim(),
               sessionStatus: status,
+              mortalityPolicy,
               enabledPackIds,
               allowAutoLevelUp,
             },

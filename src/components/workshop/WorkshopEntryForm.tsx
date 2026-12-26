@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Plus } from "lucide-react";
-import { RUNIC_ALPHABETS, type HomebrewEntry, type ItemCategory } from "@engine";
+import { RUNIC_ALPHABETS, type EquipSlot, type HomebrewEntry, type ItemCategory } from "@engine";
 import { buildWorkshopEntry } from "./buildWorkshopEntry";
 
 type EntryTab = HomebrewEntry["kind"];
@@ -29,6 +29,10 @@ export function WorkshopEntryForm(props: {
   const [itemCostCopper, setItemCostCopper] = useState(5000);
   const [itemHeal, setItemHeal] = useState("");
   const [itemAcBonus, setItemAcBonus] = useState(0);
+  const [itemEquipSlot, setItemEquipSlot] = useState<EquipSlot>("none");
+  const [itemRequiresAttunement, setItemRequiresAttunement] = useState(false);
+  const [itemDarkvisionFeet, setItemDarkvisionFeet] = useState("");
+  const [itemBrightLightFeet, setItemBrightLightFeet] = useState("");
   const [visionCap, setVisionCap] = useState("");
   const [darkvisionFeet, setDarkvisionFeet] = useState("");
   const [effectAcBonus, setEffectAcBonus] = useState(0);
@@ -50,6 +54,7 @@ export function WorkshopEntryForm(props: {
     const res = props.onAdd(
       buildWorkshopEntry({
         tab, name: cleanName, description, itemCategory, itemCostCopper, itemHeal, itemAcBonus,
+        itemEquipSlot, itemRequiresAttunement, itemDarkvisionFeet, itemBrightLightFeet,
         visionCap, darkvisionFeet, effectAcBonus, attackDisadv, weatherCap, weatherMoveMult,
         langType, langScript, bgTagline, bgSkills, bgFeatureName, bgFeatureDesc, bgGold, bgBonusLangs,
       })
@@ -112,6 +117,31 @@ export function WorkshopEntryForm(props: {
             <label className="flex flex-col gap-1 text-xs text-slate-300">
               Bonus CA pasivo
               <input type="number" value={itemAcBonus} onChange={(e) => setItemAcBonus(Number(e.target.value))} className={INPUT_CLS} />
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-slate-300">
+              Ranura de equipo
+              <select value={itemEquipSlot} onChange={(e) => setItemEquipSlot(e.target.value as EquipSlot)} className={INPUT_CLS}>
+                <option value="none">Ninguna (auto)</option>
+                <option value="amulet">Amuleto / Reliquia</option>
+                <option value="head">Cabeza</option>
+                <option value="ring">Anillo</option>
+                <option value="cloak">Capa</option>
+                <option value="main_hand">Mano principal</option>
+                <option value="off_hand">Mano secundaria</option>
+                <option value="armor">Armadura</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-slate-300">
+              Visión Oscura (pies)
+              <input type="number" min={0} value={itemDarkvisionFeet} onChange={(e) => setItemDarkvisionFeet(e.target.value)} placeholder="Ej. 60" className={INPUT_CLS} />
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-slate-300">
+              Luz brillante (pies)
+              <input type="number" min={0} value={itemBrightLightFeet} onChange={(e) => setItemBrightLightFeet(e.target.value)} placeholder="Ej. 30" className={INPUT_CLS} />
+            </label>
+            <label className="flex items-center gap-2 pt-5 text-xs text-slate-200">
+              <input type="checkbox" checked={itemRequiresAttunement} onChange={(e) => setItemRequiresAttunement(e.target.checked)} className="accent-purple-500" />
+              Requiere sintonización (Attunement)
             </label>
           </>
         )}

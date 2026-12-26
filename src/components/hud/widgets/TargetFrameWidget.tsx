@@ -1,6 +1,6 @@
 "use client";
 
-import { Crosshair, Heart, Minus, Plus, X } from "lucide-react";
+import { Crosshair, Heart, Minus, Plus, Sparkles, X } from "lucide-react";
 import { createGridGeometry } from "@engine";
 import { useMapStore } from "@/store/mapStore";
 import { useSessionHudStore } from "@/store/sessionHudStore";
@@ -92,6 +92,12 @@ export function TargetFrameWidget({ onSyncAction }: TargetFrameWidgetProps) {
             <span className={`inline-block rounded border px-1 text-[9px] font-bold ${roleMeta.badgeClass}`}>
               {roleMeta.shortLabel}
             </span>
+            {target.concentratingOn && (
+              <span className="ml-1 inline-flex items-center gap-0.5 rounded-full border border-purple-400/50 bg-purple-500/20 px-1.5 py-0.5 text-[9px] text-purple-100">
+                <Sparkles className="h-2 w-2" />
+                Conc: {target.concentratingOn}
+              </span>
+            )}
           </div>
         </div>
         <button

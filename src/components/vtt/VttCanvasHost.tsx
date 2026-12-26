@@ -9,6 +9,7 @@ import { useHudStore } from "@/store/hudStore";
 import { useSessionHudStore } from "@/store/sessionHudStore";
 import { getTokenRoleMeta } from "@/ui/hud/roleFrame";
 import { getHealthStatusLabel } from "@/ui/vtt/pingFormat";
+import { AoeCastTray } from "./AoeCastTray";
 import { CombatEndRewardsModal } from "./CombatEndRewardsModal";
 import { CombatRollTray } from "./CombatRollTray";
 import { InitiativeRollTray } from "./InitiativeRollTray";
@@ -384,6 +385,7 @@ export function VttCanvasHost({
 
       <InitiativeRollTray onSyncAction={onSyncAction} />
       <CombatRollTray onSyncAction={onSyncAction} />
+      <AoeCastTray onSyncAction={onSyncAction} />
       <CombatEndRewardsModal onSyncAction={onSyncAction} />
     </div>
   );

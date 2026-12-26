@@ -27,7 +27,7 @@ function renderWidgetBody(
 ): ReactNode {
   switch (id) {
     case "unit_frame":
-      return <UnitFrameWidget />;
+      return <UnitFrameWidget onSyncAction={onSyncAction} />;
     case "target_frame":
       return <TargetFrameWidget onSyncAction={onSyncAction} />;
     case "party_frames":
@@ -47,7 +47,7 @@ function renderWidgetBody(
     case "shop_chest":
       return <ShopChestWidget />;
     case "npc_dialogue":
-      return <NpcDialogueWidget />;
+      return <NpcDialogueWidget onSyncAction={onSyncAction} />;
     default:
       return null;
   }

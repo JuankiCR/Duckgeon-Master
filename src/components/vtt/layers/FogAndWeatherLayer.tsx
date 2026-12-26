@@ -8,6 +8,7 @@ import {
   type EffectiveVisionMode,
   type IGridGeometry,
   type LightingLevel,
+  type LightSourceOnMap,
 } from "@engine";
 import { drawPolygonPath } from "./terrainArt";
 
@@ -21,6 +22,7 @@ interface FogAndWeatherLayerProps {
   revealedSet: ReadonlySet<string>;
   activeLosSet: ReadonlySet<string>;
   visionMode: EffectiveVisionMode;
+  lightSources?: readonly LightSourceOnMap[];
   bounds: { minX: number; minY: number; width: number; height: number };
 }
 
@@ -34,9 +36,10 @@ export const FogAndWeatherLayer = memo(function FogAndWeatherLayer({
   revealedSet,
   activeLosSet,
   visionMode,
+  lightSources = [],
   bounds,
 }: FogAndWeatherLayerProps) {
-  if (!hasFog && lighting === "bright") return null;
+  if (!hasFog && lighting === "bright" && lightSources.length === 0) return null;
 
   return (
     <Layer listening={false}>
@@ -60,6 +63,34 @@ export const FogAndWeatherLayer = memo(function FogAndWeatherLayer({
               ? "rgba(24, 9, 48, 0.46)"
               : "rgba(15, 5, 32, 0.68)";
             ctx.fillRect(minX, minY, width, height);
+          }
+
+          // Halos suaves de luz dinámica (antorchas, linternas, hogueras)
+          if (lightSources.length > 0 && lighting !== "bright") {
+            ctx.save();
+            ctx.globalCompositeOperation = "screen";
+            for (const src of lightSources) {
+              const radiusFeet = src.brightRadiusFeet + (src.dimRadiusFeet ?? 0);
+              if (radiusFeet <= 0) continue;
+              const center = geometry.cellToPixel(src.coord, cellSizePx);
+              const pxRadius = (radiusFeet / geometry.feetPerCell) * cellSizePx * 1.45;
+              const grad = ctx.createRadialGradient(
+                center.x,
+                center.y,
+                cellSizePx * 0.2,
+                center.x,
+                center.y,
+                pxRadius
+              );
+              grad.addColorStop(0, "rgba(253, 224, 71, 0.28)");
+              grad.addColorStop(0.5, "rgba(245, 158, 11, 0.12)");
+              grad.addColorStop(1, "rgba(245, 158, 11, 0)");
+              ctx.fillStyle = grad;
+              ctx.beginPath();
+              ctx.arc(center.x, center.y, pxRadius, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.restore();
           }
 
           if (!hasFog) return;

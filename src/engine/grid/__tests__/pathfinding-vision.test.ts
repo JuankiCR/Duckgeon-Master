@@ -181,4 +181,56 @@ describe("Line of Sight y Line of Shot", () => {
     });
     expect(creatureCover.coverBonusAc).toBe(2);
   });
+
+  it("bloquea darkvision en celdas de oscuridad mágica y permite truesight", () => {
+    const sq = new SquareGridEngine("5e_standard", 5);
+    const tiles = { "2,0": "hazard_magical_darkness" };
+
+    const darkRes = calculateLineOfSight({
+      geometry: sq,
+      origin: { q: 0, r: 0 },
+      cols: 8,
+      rows: 8,
+      tiles,
+      terrainRegistry: terrains,
+      baseSenses: [{ type: "normal", rangeFeet: 60 }],
+      activeEffects: [registries.statusEffects.getOrThrow("vision_en_la_oscuridad_60")],
+      environment: { lighting: "darkness" },
+    });
+    expect(darkRes.visibleKeys.has("1,0")).toBe(true);
+    expect(darkRes.visibleKeys.has("2,0")).toBe(false);
+    expect(darkRes.visibleKeys.has("3,0")).toBe(false);
+
+    const trueRes = calculateLineOfSight({
+      geometry: sq,
+      origin: { q: 0, r: 0 },
+      cols: 8,
+      rows: 8,
+      tiles,
+      terrainRegistry: terrains,
+      baseSenses: [{ type: "truesight", rangeFeet: 60 }],
+      environment: { lighting: "darkness" },
+    });
+    expect(trueRes.visibleKeys.has("2,0")).toBe(true);
+    expect(trueRes.visibleKeys.has("3,0")).toBe(true);
+  });
+
+  it("ilumina casillas en oscuridad normal mediante fuentes de luz dinámicas", () => {
+    const sq = new SquareGridEngine("5e_standard", 5);
+    const res = calculateLineOfSight({
+      geometry: sq,
+      origin: { q: 0, r: 0 },
+      cols: 10,
+      rows: 4,
+      tiles: {},
+      terrainRegistry: terrains,
+      baseSenses: [{ type: "normal", rangeFeet: 60 }],
+      environment: { lighting: "darkness" },
+      lightSources: [{ coord: { q: 5, r: 0 }, brightRadiusFeet: 10, dimRadiusFeet: 0 }],
+    });
+    expect(res.visibleKeys.has("0,0")).toBe(true);
+    expect(res.visibleKeys.has("2,0")).toBe(false);
+    expect(res.visibleKeys.has("5,0")).toBe(true);
+    expect(res.visibleKeys.has("6,0")).toBe(true);
+  });
 });

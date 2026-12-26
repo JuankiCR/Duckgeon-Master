@@ -3,19 +3,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dices, Shield, Swords, X } from "lucide-react";
 import {
-  createDefaultEngineRegistries,
   formatAttackSummary,
   resolveAttack,
   rollDiceFormula,
+  type CharacterSheet,
+  type Chest,
+  type MemorialEntry,
   type ResolveAttackResult,
 } from "@engine";
 import { useEconomyStore } from "@/store/economyStore";
 import { useMapStore } from "@/store/mapStore";
 import { useSessionHudStore } from "@/store/sessionHudStore";
 import { PolyDieFace } from "./PolyDieFace";
+import { VTT_ENGINE_REGISTRIES } from "./useBattlemapDerivedState";
 import type { VttSyncAction } from "./useCampaignVttSync";
-
-const engineRegistries = createDefaultEngineRegistries();
 
 interface CombatRollTrayProps {
   onSyncAction?: (action: VttSyncAction) => Promise<unknown>;
@@ -39,7 +40,11 @@ export function CombatRollTray({ onSyncAction }: CombatRollTrayProps) {
   const applyTokenMortalityResult = useMapStore((s) => s.applyTokenMortalityResult);
   const setTokenConcentration = useMapStore((s) => s.setTokenConcentration);
   const addCombatFx = useMapStore((s) => s.addCombatFx);
+  const sheets = useEconomyStore((s) => s.sheets);
   const recordCharacterFall = useEconomyStore((s) => s.recordCharacterFall);
+  const upsertCharacterSheet = useEconomyStore((s) => s.upsertCharacterSheet);
+  const upsertRemoteChest = useEconomyStore((s) => s.upsertRemoteChest);
+  const upsertRemoteMemorial = useEconomyStore((s) => s.upsertRemoteMemorial);
 
   const [phase, setPhase] = useState<"ready_attack" | "rolling_attack" | "ready_damage" | "rolling_damage" | "done">("ready_attack");
   const [d20Display, setD20Display] = useState(12);
@@ -117,6 +122,9 @@ export function CombatRollTray({ onSyncAction }: CombatRollTrayProps) {
         applyTokenMortalityResult(target.id, res.damage.transition);
         if (res.damage.concentrationCheck && !res.damage.concentrationCheck.maintained) {
           setTokenConcentration(target.id, null);
+          if (onSyncAction) {
+            void onSyncAction({ type: "set_concentration", tokenId: target.id, spellName: null }).catch(() => undefined);
+          }
         }
         if (onSyncAction) {
           void onSyncAction({
@@ -127,13 +135,48 @@ export function CombatRollTray({ onSyncAction }: CombatRollTrayProps) {
           }).catch(() => undefined);
         }
         if (res.damage.transition.state === "dead" || res.damage.transition.state === "permadead") {
-          recordCharacterFall({
-            sheetId: target.id,
-            sceneId: activeSceneId,
-            causeOfDeath: `Derrotado por ${actor.name} (${pendingRoll.slot.label})`,
-            sessionNumber: 1,
-            policy: mortalityPolicy,
-          });
+          const causeOfDeath = `Derrotado por ${actor.name} (${pendingRoll.slot.label})`;
+          const targetSheet =
+            target.entityType === "character"
+              ? sheets.find((s) => s.id === target.id || `tok-${s.id}`.slice(0, 36) === target.id)
+              : undefined;
+          if (activeCampaignId && onSyncAction && targetSheet) {
+            void onSyncAction({
+              type: "record_character_fall",
+              characterId: targetSheet.id,
+              sceneId: activeSceneId,
+              causeOfDeath,
+              sessionNumber: 1,
+              policy: mortalityPolicy,
+            })
+              .then((raw) => {
+                const payload = raw as {
+                  sheet?: CharacterSheet;
+                  memorialEntry?: MemorialEntry | null;
+                  corpseChest?: Chest | null;
+                } | null;
+                if (payload?.sheet) upsertCharacterSheet(payload.sheet);
+                if (payload?.memorialEntry) upsertRemoteMemorial(payload.memorialEntry);
+                if (payload?.corpseChest) upsertRemoteChest(payload.corpseChest);
+              })
+              .catch(() => {
+                recordCharacterFall({
+                  sheetId: targetSheet.id,
+                  sceneId: activeSceneId,
+                  causeOfDeath,
+                  sessionNumber: 1,
+                  policy: mortalityPolicy,
+                });
+              });
+          } else {
+            recordCharacterFall({
+              sheetId: targetSheet?.id ?? target.id,
+              sceneId: activeSceneId,
+              causeOfDeath,
+              sessionNumber: 1,
+              policy: mortalityPolicy,
+            });
+          }
         }
       } else {
         addCombatFx({ kind: "floating_text", toCoord: target.coord, color: "#94a3b8", text: "FALLO" });
@@ -152,14 +195,15 @@ export function CombatRollTray({ onSyncAction }: CombatRollTrayProps) {
     [
       pendingRoll, actor, target, turnEconomy, spendTurnResource, addCombatFx, onSyncAction,
       activeCampaignId, addMessage, applyTokenMortalityResult, setTokenConcentration,
-      recordCharacterFall, activeSceneId, mortalityPolicy, showEnemyAc,
+      sheets, recordCharacterFall, upsertCharacterSheet, upsertRemoteChest, upsertRemoteMemorial,
+      activeSceneId, mortalityPolicy, showEnemyAc,
     ]
   );
 
   const computeAttack = useCallback((): ResolveAttackResult | null => {
     if (!pendingRoll || !actor || !target) return null;
-    const atkEffects = actor.activeEffectIds.map((id) => engineRegistries.statusEffects.get(id)).filter((e): e is NonNullable<typeof e> => Boolean(e));
-    const defEffects = target.activeEffectIds.map((id) => engineRegistries.statusEffects.get(id)).filter((e): e is NonNullable<typeof e> => Boolean(e));
+    const atkEffects = actor.activeEffectIds.map((id) => VTT_ENGINE_REGISTRIES.statusEffects.get(id)).filter((e): e is NonNullable<typeof e> => Boolean(e));
+    const defEffects = target.activeEffectIds.map((id) => VTT_ENGINE_REGISTRIES.statusEffects.get(id)).filter((e): e is NonNullable<typeof e> => Boolean(e));
     if (pendingRoll.isLongRange) {
       atkEffects.push({
         id: "largo_alcance",

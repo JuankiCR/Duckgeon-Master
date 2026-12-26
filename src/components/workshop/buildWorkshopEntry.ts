@@ -1,4 +1,4 @@
-import { RUNIC_ALPHABETS, type HomebrewEntry, type ItemCategory } from "@engine";
+import { RUNIC_ALPHABETS, type EquipSlot, type HomebrewEntry, type ItemCategory } from "@engine";
 
 export type WorkshopEntryDraft = {
   tab: HomebrewEntry["kind"];
@@ -8,6 +8,10 @@ export type WorkshopEntryDraft = {
   itemCostCopper: number;
   itemHeal: string;
   itemAcBonus: number;
+  itemEquipSlot?: EquipSlot;
+  itemRequiresAttunement?: boolean;
+  itemDarkvisionFeet?: string;
+  itemBrightLightFeet?: string;
   visionCap: string;
   darkvisionFeet: string;
   effectAcBonus: number;
@@ -40,6 +44,34 @@ export function buildWorkshopEntry(s: WorkshopEntryDraft): HomebrewEntry {
   const desc = s.description.trim();
 
   if (s.tab === "item") {
+    const passiveModifiers: Extract<HomebrewEntry, { kind: "item" }>["data"]["passiveModifiers"] = [];
+    if (s.itemAcBonus) {
+      passiveModifiers.push({ kind: "stat_bonus", target: "ac", value: s.itemAcBonus, reason: s.name });
+    }
+    if (s.itemDarkvisionFeet && Number(s.itemDarkvisionFeet) > 0) {
+      passiveModifiers.push({
+        kind: "vision_sense",
+        sense: "darkvision",
+        rangeFeet: Math.floor(Number(s.itemDarkvisionFeet)),
+        reason: s.name,
+      });
+    }
+    if (s.itemBrightLightFeet && Number(s.itemBrightLightFeet) > 0) {
+      const bright = Math.floor(Number(s.itemBrightLightFeet));
+      passiveModifiers.push({
+        kind: "light_source",
+        brightRadiusFeet: bright,
+        dimRadiusFeet: bright,
+        reason: s.name,
+      });
+    }
+    const chosenSlot: EquipSlot =
+      s.itemEquipSlot && s.itemEquipSlot !== "none"
+        ? s.itemEquipSlot
+        : passiveModifiers.length > 0 || s.itemRequiresAttunement
+          ? "amulet"
+          : "none";
+
     return {
       kind: "item",
       data: {
@@ -49,13 +81,11 @@ export function buildWorkshopEntry(s: WorkshopEntryDraft): HomebrewEntry {
         rarity: s.itemCategory === "magic_item" ? "poco_comun" : "comun",
         baseCostCopper: Math.max(0, Math.floor(s.itemCostCopper)),
         weightLbs: 1,
-        equipSlot: s.itemAcBonus !== 0 ? "amulet" : "none",
-        requiresAttunement: false,
+        equipSlot: chosenSlot,
+        requiresAttunement: Boolean(s.itemRequiresAttunement),
         stackable: s.itemCategory === "consumable",
         consumeOnUse: Boolean(s.itemHeal.trim()),
-        passiveModifiers: s.itemAcBonus
-          ? [{ kind: "stat_bonus", target: "ac", value: s.itemAcBonus, reason: s.name }]
-          : [],
+        passiveModifiers,
         useActions: s.itemHeal.trim() ? [{ kind: "heal", formula: s.itemHeal.trim() }] : [],
         description: desc || "Objeto homebrew creado en el Taller.",
       },

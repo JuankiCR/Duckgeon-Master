@@ -13,6 +13,7 @@ import {
   rollInitiativeForMonsters,
   rollInitiativeForParticipant,
   type AoeShape,
+  type CellCoord,
   type CharacterSheet,
   type CombatPhase,
   type DynamicHotbarSlot,
@@ -45,6 +46,14 @@ export interface PendingCombatRoll {
   distanceFeet: number;
   coverBonusAc: 0 | 2 | 5;
   isLongRange: boolean;
+}
+
+export interface PendingAoeCast {
+  origin: CellCoord;
+  target: CellCoord;
+  shape: AoeShape;
+  sizeFeet: number;
+  cells: CellCoord[];
 }
 
 const ROLL_MODE_STORAGE_KEY = "duckgeon_v2_roll_mode";
@@ -192,6 +201,7 @@ export interface SessionHudStoreState {
   rewardsModalOpen: boolean;
   armedAction: ArmedActionState | null;
   pendingRoll: PendingCombatRoll | null;
+  pendingAoe: PendingAoeCast | null;
   rollMode: RollMode;
   hotbarSlots: readonly HotbarSlot[];
   quests: QuestEntry[];
@@ -224,6 +234,7 @@ export interface SessionHudStoreState {
   setRewardsModalOpen: (open: boolean) => void;
   setArmedAction: (action: ArmedActionState | null) => void;
   setPendingRoll: (roll: PendingCombatRoll | null) => void;
+  setPendingAoe: (aoe: PendingAoeCast | null) => void;
   setRollMode: (mode: RollMode) => void;
   toggleQuestObjective: (questId: string, objectiveId: string) => void;
   setMessages: (messages: HudMessage[]) => void;
@@ -264,6 +275,7 @@ export const useSessionHudStore = create<SessionHudStoreState>((set, get) => ({
   rewardsModalOpen: false,
   armedAction: null,
   pendingRoll: null,
+  pendingAoe: null,
   rollMode: readSavedRollMode(),
   hotbarSlots: DEFAULT_HOTBAR,
   quests: [],
@@ -497,6 +509,7 @@ export const useSessionHudStore = create<SessionHudStoreState>((set, get) => ({
   setRewardsModalOpen: (rewardsModalOpen) => set({ rewardsModalOpen }),
   setArmedAction: (armedAction) => set({ armedAction }),
   setPendingRoll: (pendingRoll) => set({ pendingRoll }),
+  setPendingAoe: (pendingAoe) => set({ pendingAoe }),
   setRollMode: (rollMode) => {
     if (typeof window !== "undefined") {
       try {

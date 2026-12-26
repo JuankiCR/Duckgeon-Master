@@ -6,12 +6,21 @@ import {
   projectActorIdentityForViewer,
   projectDialogueNodeForViewer,
 } from "@engine";
+import { authFetch } from "@/infrastructure/appwrite/authFetch";
+import { useAuthStore } from "@/store/authStore";
+import { useEconomyStore } from "@/store/economyStore";
 import { useHudStore } from "@/store/hudStore";
 import { useMapStore } from "@/store/mapStore";
 import { useNarrativeStore } from "@/store/narrativeStore";
 import { useSessionHudStore } from "@/store/sessionHudStore";
+import type { VttSyncAction } from "@/components/vtt/useCampaignVttSync";
+import { DmDialogueCreator } from "./DmDialogueCreator";
 
-export function NpcDialogueWidget() {
+interface NpcDialogueWidgetProps {
+  onSyncAction?: (action: VttSyncAction) => Promise<unknown>;
+}
+
+export function NpcDialogueWidget({ onSyncAction }: NpcDialogueWidgetProps) {
   const identities = useNarrativeStore((s) => s.identities);
   const dialogues = useNarrativeStore((s) => s.dialogues);
   const activeDialogueId = useNarrativeStore((s) => s.activeDialogueId);
@@ -23,6 +32,9 @@ export function NpcDialogueWidget() {
   const closeDialogue = useNarrativeStore((s) => s.closeDialogue);
   const pickDialogueChoice = useNarrativeStore((s) => s.pickDialogueChoice);
 
+  const user = useAuthStore((s) => s.user);
+  const sheets = useEconomyStore((s) => s.sheets);
+  const activeCampaignId = useMapStore((s) => s.activeCampaignId);
   const isDmMode = useMapStore((s) => s.isDmMode);
   const tokens = useMapStore((s) => s.tokens);
   const activeSceneId = useMapStore((s) => s.activeSceneId);
@@ -34,9 +46,28 @@ export function NpcDialogueWidget() {
   const shopOpen = useHudStore((s) => Boolean(s.widgets.shop_chest?.visible));
 
   const viewerToken = tokens.find((t) => t.id === selectedTokenId);
-  const viewerUserId = viewerToken?.id ?? "tok-elara";
+  const selectedSheet = viewerToken
+    ? sheets.find((s) => s.id === viewerToken.id || `tok-${s.id}`.slice(0, 36) === viewerToken.id)
+    : undefined;
+  const viewerUserId = user?.id ?? viewerToken?.id ?? "tok-elara";
+  const targetPlayerUserId = selectedSheet?.userId ?? viewerToken?.id ?? viewerUserId;
   const knownLanguages = viewerToken?.knownLanguages ?? ["Común"];
   const viewerRole = isDmMode ? "dm" : "player";
+
+  const handleReveal = (entityId: string, mode: "player" | "all" | "hide") => {
+    if (mode === "player") revealToPlayer(entityId, targetPlayerUserId);
+    else if (mode === "all") revealToAll(entityId);
+    else hideActorIdentity(entityId);
+
+    if (activeCampaignId && onSyncAction) {
+      void onSyncAction({
+        type: "set_identity_visibility",
+        entityId,
+        mode,
+        ...(mode === "player" ? { targetUserId: targetPlayerUserId } : {}),
+      }).catch(() => undefined);
+    }
+  };
 
   const activeTree = dialogues.find((d) => d.id === activeDialogueId);
   const activeNode =
@@ -54,7 +85,22 @@ export function NpcDialogueWidget() {
       knownLanguages,
     });
 
-    const handleChoice = (choiceId: string) => {
+    const handleChoice = async (choiceId: string) => {
+      if (activeCampaignId) {
+        void authFetch("/api/narrative/dialogue-step", {
+          method: "POST",
+          body: JSON.stringify({
+            tree: activeTree,
+            currentNodeId: activeNode.id,
+            choiceId,
+            identityRecord: speakerRecord,
+            viewerRole,
+            viewerUserId,
+            knownLanguages,
+            skillBonus: 3,
+          }),
+        }).catch(() => undefined);
+      }
       const outcome = pickDialogueChoice(choiceId, viewerUserId, 3);
       if (outcome.checkSummary) {
         addMessage({
@@ -69,6 +115,14 @@ export function NpcDialogueWidget() {
         } else if (c.kind === "start_combat") {
           startCombat(tokens.filter((t) => t.sceneId === activeSceneId));
         } else if (c.kind === "reveal_identity") {
+          if (activeCampaignId && onSyncAction) {
+            void onSyncAction({
+              type: "set_identity_visibility",
+              entityId: c.entityId,
+              mode: c.scope === "all" ? "all" : "player",
+              ...(c.scope !== "all" ? { targetUserId: targetPlayerUserId } : {}),
+            }).catch(() => undefined);
+          }
           addMessage({
             sender: "Sistema",
             channel: "general",
@@ -157,6 +211,8 @@ export function NpcDialogueWidget() {
         </Link>
       </div>
 
+      {isDmMode && <DmDialogueCreator />}
+
       {identities.map((record) => {
         const view = projectActorIdentityForViewer({
           record,
@@ -196,21 +252,21 @@ export function NpcDialogueWidget() {
               <div className="flex flex-wrap gap-1 pt-0.5 text-[10px]">
                 <button
                   type="button"
-                  onClick={() => revealToPlayer(record.entityId, viewerUserId)}
+                  onClick={() => handleReveal(record.entityId, "player")}
                   className="inline-flex items-center gap-0.5 rounded border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 text-sky-200"
                 >
                   <Eye className="h-2.5 w-2.5" /> A {viewerToken?.name ?? "PJ"}
                 </button>
                 <button
                   type="button"
-                  onClick={() => revealToAll(record.entityId)}
+                  onClick={() => handleReveal(record.entityId, "all")}
                   className="inline-flex items-center gap-0.5 rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 text-emerald-200"
                 >
                   <Users className="h-2.5 w-2.5" /> A todos
                 </button>
                 <button
                   type="button"
-                  onClick={() => hideActorIdentity(record.entityId)}
+                  onClick={() => handleReveal(record.entityId, "hide")}
                   className="inline-flex items-center gap-0.5 rounded border border-slate-700 px-1.5 py-0.5 text-slate-300"
                 >
                   <EyeOff className="h-2.5 w-2.5" /> Ocultar

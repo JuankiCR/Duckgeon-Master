@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { Eye, EyeOff, Play, Shield, SkipForward, Skull, Sparkles, Square, Trash2, Wind, Zap } from "lucide-react";
-import type { MortalityPolicy } from "@engine";
+import type { CharacterSheet, Chest, MemorialEntry, MortalityPolicy } from "@engine";
+import { authFetch } from "@/infrastructure/appwrite/authFetch";
 import { useAuthStore } from "@/store/authStore";
 import { useEconomyStore } from "@/store/economyStore";
 import { useMapStore } from "@/store/mapStore";
@@ -16,6 +17,7 @@ interface CombatTrackerWidgetProps {
 export function CombatTrackerWidget({ onSyncAction }: CombatTrackerWidgetProps) {
   const user = useAuthStore((s) => s.user);
   const sheets = useEconomyStore((s) => s.sheets);
+  const activeCampaignId = useMapStore((s) => s.activeCampaignId);
   const activeSceneId = useMapStore((s) => s.activeSceneId);
   const tokens = useMapStore((s) => s.tokens);
   const isDmMode = useMapStore((s) => s.isDmMode);
@@ -28,6 +30,9 @@ export function CombatTrackerWidget({ onSyncAction }: CombatTrackerWidgetProps) 
   const stabilizeToken = useMapStore((s) => s.stabilizeToken);
 
   const recordCharacterFall = useEconomyStore((s) => s.recordCharacterFall);
+  const upsertCharacterSheet = useEconomyStore((s) => s.upsertCharacterSheet);
+  const upsertRemoteChest = useEconomyStore((s) => s.upsertRemoteChest);
+  const upsertRemoteMemorial = useEconomyStore((s) => s.upsertRemoteMemorial);
 
   const inCombat = useSessionHudStore((s) => s.inCombat);
   const combatPhase = useSessionHudStore((s) => s.combatPhase);
@@ -117,14 +122,54 @@ export function CombatTrackerWidget({ onSyncAction }: CombatTrackerWidgetProps) 
       rawText: `Salvación contra la muerte: d20=${res.naturalRoll} · ${res.transition.reason}`,
     });
     if (res.transition.state === "dead" || res.transition.state === "permadead") {
-      const fall = recordCharacterFall({
-        sheetId: tokenId,
-        sceneId: activeSceneId,
-        causeOfDeath: "3 fallos en salvación contra la muerte",
-        sessionNumber: 1,
-        policy: mortalityPolicy,
-      });
-      if (fall.ok) addMessage({ sender: "Sistema", channel: "combat", rawText: fall.message });
+      const sheetMatch = sheets.find(
+        (s) => s.id === tokenId || `tok-${s.id}`.slice(0, 36) === tokenId
+      );
+      const causeOfDeath = "3 fallos en salvación contra la muerte";
+      if (activeCampaignId && onSyncAction && sheetMatch) {
+        void onSyncAction({
+          type: "record_character_fall",
+          characterId: sheetMatch.id,
+          sceneId: activeSceneId,
+          causeOfDeath,
+          sessionNumber: 1,
+          policy: mortalityPolicy,
+        })
+          .then((raw) => {
+            const payload = raw as {
+              sheet?: CharacterSheet;
+              memorialEntry?: MemorialEntry | null;
+              corpseChest?: Chest | null;
+            } | null;
+            if (payload?.sheet) upsertCharacterSheet(payload.sheet);
+            if (payload?.memorialEntry) upsertRemoteMemorial(payload.memorialEntry);
+            if (payload?.corpseChest) upsertRemoteChest(payload.corpseChest);
+            addMessage({
+              sender: "Sistema",
+              channel: "combat",
+              rawText: `${tokenName} cayó (${mortalityPolicy}) y fue registrado en el Salón de los Caídos.`,
+            });
+          })
+          .catch(() => {
+            const fall = recordCharacterFall({
+              sheetId: sheetMatch.id,
+              sceneId: activeSceneId,
+              causeOfDeath,
+              sessionNumber: 1,
+              policy: mortalityPolicy,
+            });
+            if (fall.ok) addMessage({ sender: "Sistema", channel: "combat", rawText: fall.message });
+          });
+      } else {
+        const fall = recordCharacterFall({
+          sheetId: sheetMatch?.id ?? tokenId,
+          sceneId: activeSceneId,
+          causeOfDeath,
+          sessionNumber: 1,
+          policy: mortalityPolicy,
+        });
+        if (fall.ok) addMessage({ sender: "Sistema", channel: "combat", rawText: fall.message });
+      }
     }
   };
 
@@ -247,7 +292,16 @@ export function CombatTrackerWidget({ onSyncAction }: CombatTrackerWidgetProps) 
           <div className="flex items-center gap-1">
             <select
               value={mortalityPolicy}
-              onChange={(e) => setMortalityPolicy(e.target.value as MortalityPolicy)}
+              onChange={(e) => {
+                const next = e.target.value as MortalityPolicy;
+                setMortalityPolicy(next);
+                if (activeCampaignId) {
+                  void authFetch(`/api/campaigns/${activeCampaignId}`, {
+                    method: "PATCH",
+                    body: JSON.stringify({ mortalityPolicy: next }),
+                  }).catch(() => undefined);
+                }
+              }}
               className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-slate-200"
             >
               <option value="standard">Estándar 5e</option>
@@ -255,7 +309,7 @@ export function CombatTrackerWidget({ onSyncAction }: CombatTrackerWidgetProps) 
               <option value="permadeath">Permamuerte</option>
             </select>
             <Link
-              href="/memorial"
+              href={activeCampaignId ? `/memorial?campaignId=${activeCampaignId}` : "/memorial"}
               className="rounded border border-slate-700 p-1 text-slate-300 hover:border-rose-400 hover:text-rose-200"
               title="Salón de los Caídos"
             >

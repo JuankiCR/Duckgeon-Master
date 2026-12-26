@@ -3,6 +3,7 @@ import { Query } from "node-appwrite";
 import { z } from "zod";
 import {
   projectActorIdentityForViewer,
+  projectMessageForRecipient,
   type ActorIdentityRecord,
   type CampaignQuest,
   type CharacterSheet,
@@ -11,6 +12,7 @@ import {
   type Shop,
   type StoryTimelineEntry,
 } from "@engine";
+import { loadCampaignHomebrewRegistries } from "@/server/workshop/loadCampaignHomebrew";
 import { getAdminAppwrite } from "@/infrastructure/appwrite/server";
 import { TABLE_IDS } from "@/infrastructure/appwrite/schema";
 import {
@@ -21,12 +23,14 @@ import {
 import {
   deserializeCampaign,
   deserializeCharacter,
+  deserializeMemorialRow,
   deserializePlayerMessage,
   deserializeScene,
   deserializeToken,
   safeJsonParse,
   type CampaignRow,
   type CharacterRow,
+  type MemorialHallRow,
   type PlayerMessageRow,
   type ScenePublicRow,
   type TokenPublicRow,
@@ -130,29 +134,69 @@ export async function GET(
     const identities: ActorIdentityRecord[] = idRes.rows.map((r) => {
       const row = r as unknown as { entityId: string; publicProfileJson: string; trueProfileJson: string; revealedToUserIdsJson: string };
       const rev = safeJsonParse<{ revealedToAll?: boolean; revealedToUserIds?: string[] }>(row.revealedToUserIdsJson, {});
-      const record: ActorIdentityRecord = {
+      const fullRecord: ActorIdentityRecord = {
         entityId: row.entityId,
         campaignId,
         publicProfile: safeJsonParse(row.publicProfileJson, { displayName: "Desconocido", title: "Desconocido", disposition: "mysterious" }),
-        trueProfile: isDm
-          ? safeJsonParse(row.trueProfileJson, { trueName: "Desconocido", role: "PNJ", disposition: "neutral", secretNotes: "" })
-          : { trueName: "", role: "", disposition: "neutral", secretNotes: "" },
+        trueProfile: safeJsonParse(row.trueProfileJson, { trueName: "Desconocido", role: "PNJ", disposition: "neutral", secretNotes: "" }),
         revealedToAll: Boolean(rev.revealedToAll),
         revealedToUserIds: rev.revealedToUserIds ?? [],
       };
-      if (!isDm) {
-        const proj = projectActorIdentityForViewer({ record, viewerRole: "player", viewerUserId: user.id });
-        if (proj.isIdentityRevealed) {
-          record.trueProfile = { trueName: proj.displayName, role: proj.roleLabel, faction: proj.faction, disposition: proj.disposition, secretNotes: "" };
-        }
-      }
-      return record;
+      if (isDm) return fullRecord;
+      const proj = projectActorIdentityForViewer({ record: fullRecord, viewerRole: "player", viewerUserId: user.id });
+      return {
+        entityId: fullRecord.entityId,
+        campaignId,
+        publicProfile: fullRecord.publicProfile,
+        trueProfile: proj.isIdentityRevealed
+          ? { trueName: proj.displayName, role: proj.roleLabel, faction: proj.faction, disposition: proj.disposition, secretNotes: "" }
+          : { trueName: "", role: "", disposition: "neutral", secretNotes: "" },
+        revealedToAll: fullRecord.revealedToAll,
+        revealedToUserIds: proj.isIdentityRevealed ? [user.id] : [],
+      };
     });
-    const dialogues: DialogueTree[] = isDm
-      ? dlgRes.rows
-          .map((r) => safeJsonParse<DialogueTree | null>((r as unknown as { nodesJson: string }).nodesJson, null))
-          .filter((x): x is DialogueTree => Boolean(x))
-      : [];
+    const memorialEntries = (memorialRes.rows as unknown as MemorialHallRow[]).map(deserializeMemorialRow);
+    const rawDialogues: DialogueTree[] = dlgRes.rows
+      .map((r) => safeJsonParse<DialogueTree | null>((r as unknown as { nodesJson: string }).nodesJson, null))
+      .filter((x): x is DialogueTree => Boolean(x));
+
+    let dialogues: DialogueTree[] = rawDialogues;
+    if (!isDm && rawDialogues.length > 0) {
+      const myLangs = Array.from(
+        new Set(
+          characters
+            .filter((c) => c.userId === user.id)
+            .flatMap((c) => c.knownLanguages)
+        )
+      );
+      const { languages } = await loadCampaignHomebrewRegistries({
+        tablesDB,
+        databaseId,
+        enabledPackIds: campaign.enabledPackIds,
+      });
+      dialogues = rawDialogues.map((tree) => {
+        const projectedNodes: DialogueTree["nodes"] = {};
+        for (const [nodeId, node] of Object.entries(tree.nodes)) {
+          if (node.language) {
+            const proj = projectMessageForRecipient({
+              rawText: node.rawText,
+              language: node.language,
+              recipientRole: "player",
+              recipientKnownLanguages: myLangs.length > 0 ? myLangs : ["Común"],
+              registry: languages,
+            });
+            projectedNodes[nodeId] = {
+              ...node,
+              rawText: proj.renderedText,
+              ...(proj.understands ? { language: undefined } : {}),
+            };
+          } else {
+            projectedNodes[nodeId] = node;
+          }
+        }
+        return { ...tree, nodes: projectedNodes };
+      });
+    }
 
     const memberIds = Array.from(new Set([campaign.dmUserId, ...campaign.memberUserIds]));
     const settledUsers = await Promise.allSettled(memberIds.map((userId) => users.get({ userId })));
@@ -212,6 +256,7 @@ export async function GET(
         autoCombatOnSight: parsedAutoCombatOnSight,
       },
       messages,
+      memorialEntries,
       memorial: memorialRes.rows,
     });
   } catch (err) {

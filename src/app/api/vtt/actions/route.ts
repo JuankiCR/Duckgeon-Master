@@ -1,7 +1,20 @@
 import { NextResponse } from "next/server";
 import { ID, Permission, Query, Role } from "node-appwrite";
 import { z } from "zod";
-import { canSpeakerUseLanguage, createTurnEconomy, projectMessageForRecipient, ScenePortalSchema } from "@engine";
+import {
+  canSpeakerUseLanguage,
+  createLootableCorpseChest,
+  createMemorialEntry,
+  createTurnEconomy,
+  EMPTY_WALLET,
+  hideIdentity,
+  projectActorIdentityForViewer,
+  projectMessageForRecipient,
+  revealIdentityToAll,
+  revealIdentityToPlayer,
+  ScenePortalSchema,
+  type ActorIdentityRecord,
+} from "@engine";
 import { getAdminAppwrite } from "@/infrastructure/appwrite/server";
 import { TABLE_IDS } from "@/infrastructure/appwrite/schema";
 import {
@@ -11,10 +24,13 @@ import {
 } from "@/server/auth/requireAuth";
 import {
   buildBlankStarterScene,
+  decodeTokenEffectsWithConcentration,
   deserializeCampaign,
   deserializeCharacter,
   deserializeScene,
   deserializeToken,
+  encodeTokenEffectsWithConcentration,
+  safeJsonParse,
   serializeSceneData,
   serializeTokenData,
   type CampaignRow,
@@ -22,6 +38,7 @@ import {
   type ScenePublicRow,
   type TokenPublicRow,
 } from "@/server/campaigns/serializers";
+import { loadCampaignHomebrewRegistries } from "@/server/workshop/loadCampaignHomebrew";
 import {
   handleFinishCombatRewards,
   handleGrantMilestoneLevel,
@@ -192,6 +209,30 @@ const VttActionBodySchema = z.object({
       channel: z.enum(["general", "combat", "language", "whisper"]).default("general"),
       language: z.string().optional(),
       senderName: z.string().trim().min(1).max(120),
+    }),
+    z.object({
+      type: z.literal("set_concentration"),
+      tokenId: z.string().min(1),
+      spellName: z.string().trim().max(80).nullable(),
+    }),
+    z.object({
+      type: z.literal("set_token_light"),
+      tokenId: z.string().min(1),
+      lightRadiusFeet: z.number().int().min(0).max(120),
+    }),
+    z.object({
+      type: z.literal("set_identity_visibility"),
+      entityId: z.string().min(1),
+      mode: z.enum(["player", "all", "hide"]),
+      targetUserId: z.string().min(1).optional(),
+    }),
+    z.object({
+      type: z.literal("record_character_fall"),
+      characterId: z.string().min(1),
+      sceneId: z.string().min(1),
+      causeOfDeath: z.string().trim().min(1).max(300),
+      sessionNumber: z.number().int().min(1).optional(),
+      policy: z.enum(["standard", "gritty", "permadeath"]),
     }),
   ]),
 });
@@ -408,7 +449,21 @@ export async function POST(request: Request) {
           patch.coordY = Math.round(action.coord.r);
         }
         if (action.activeEffectIds !== undefined) {
-          patch.activeEffectIdsJson = JSON.stringify(action.activeEffectIds);
+          const currentRow = (await tablesDB.getRow({
+            databaseId,
+            tableId: TABLE_IDS.tokensPublic,
+            rowId: action.tokenId,
+          })) as unknown as TokenPublicRow;
+          const decoded = decodeTokenEffectsWithConcentration(
+            safeJsonParse<string[]>(currentRow.activeEffectIdsJson, [])
+          );
+          patch.activeEffectIdsJson = JSON.stringify(
+            encodeTokenEffectsWithConcentration(
+              action.activeEffectIds,
+              decoded.concentratingOn,
+              decoded.lightRadiusFeet
+            )
+          );
         }
         if (action.mortalityState !== undefined) patch.mortalityState = action.mortalityState;
         const hasTokenFields = Object.keys(patch).length > 0;
@@ -886,12 +941,347 @@ export async function POST(request: Request) {
         });
       }
 
-      case "send_message": {
-        const charsRes = await tablesDB.listRows({
+      case "set_concentration": {
+        const tokRow = (await tablesDB.getRow({
+          databaseId,
+          tableId: TABLE_IDS.tokensPublic,
+          rowId: action.tokenId,
+        })) as unknown as TokenPublicRow;
+        if (tokRow.campaignId !== campaignId) {
+          return NextResponse.json({ error: "Token ajeno a la campaña." }, { status: 403 });
+        }
+        if (!isDm) {
+          if (tokRow.entityType !== "character") {
+            return NextResponse.json({ error: "Solo el DM edita concentración de PNJs/monstruos." }, { status: 403 });
+          }
+          const charId = tokRow.$id.replace(/^tok-/, "");
+          try {
+            const ch = (await tablesDB.getRow({
+              databaseId,
+              tableId: TABLE_IDS.characters,
+              rowId: charId,
+            })) as unknown as CharacterRow;
+            if (ch.userId !== user.id) {
+              return NextResponse.json({ error: "Solo puedes editar tu propio personaje." }, { status: 403 });
+            }
+          } catch {
+            return NextResponse.json({ error: "No autorizado." }, { status: 403 });
+          }
+        }
+        const decoded = decodeTokenEffectsWithConcentration(
+          safeJsonParse<string[]>(tokRow.activeEffectIdsJson, [])
+        );
+        const updated = (await tablesDB.updateRow({
+          databaseId,
+          tableId: TABLE_IDS.tokensPublic,
+          rowId: action.tokenId,
+          data: {
+            activeEffectIdsJson: JSON.stringify(
+              encodeTokenEffectsWithConcentration(
+                decoded.activeEffectIds,
+                action.spellName,
+                decoded.lightRadiusFeet
+              )
+            ),
+          },
+        })) as unknown as TokenPublicRow;
+        return NextResponse.json({ ok: true, token: deserializeToken(updated) });
+      }
+
+      case "set_token_light": {
+        const tokRow = (await tablesDB.getRow({
+          databaseId,
+          tableId: TABLE_IDS.tokensPublic,
+          rowId: action.tokenId,
+        })) as unknown as TokenPublicRow;
+        if (tokRow.campaignId !== campaignId) {
+          return NextResponse.json({ error: "Token ajeno a la campaña." }, { status: 403 });
+        }
+        if (!isDm) {
+          if (tokRow.entityType !== "character") {
+            return NextResponse.json({ error: "Solo el DM edita luces de PNJs/monstruos." }, { status: 403 });
+          }
+          const charId = tokRow.$id.replace(/^tok-/, "");
+          try {
+            const ch = (await tablesDB.getRow({
+              databaseId,
+              tableId: TABLE_IDS.characters,
+              rowId: charId,
+            })) as unknown as CharacterRow;
+            if (ch.userId !== user.id) {
+              return NextResponse.json({ error: "Solo puedes editar la luz de tu propio personaje." }, { status: 403 });
+            }
+          } catch {
+            return NextResponse.json({ error: "No autorizado." }, { status: 403 });
+          }
+        }
+        const decoded = decodeTokenEffectsWithConcentration(
+          safeJsonParse<string[]>(tokRow.activeEffectIdsJson, [])
+        );
+        const updated = (await tablesDB.updateRow({
+          databaseId,
+          tableId: TABLE_IDS.tokensPublic,
+          rowId: action.tokenId,
+          data: {
+            activeEffectIdsJson: JSON.stringify(
+              encodeTokenEffectsWithConcentration(
+                decoded.activeEffectIds,
+                decoded.concentratingOn,
+                action.lightRadiusFeet
+              )
+            ),
+          },
+        })) as unknown as TokenPublicRow;
+        return NextResponse.json({ ok: true, token: deserializeToken(updated) });
+      }
+
+      case "set_identity_visibility": {
+        if (!isDm) {
+          return NextResponse.json({ error: "Solo el DM puede revelar identidades." }, { status: 403 });
+        }
+        const idRes = await tablesDB.listRows({
+          databaseId,
+          tableId: TABLE_IDS.entityIdentities,
+          queries: [
+            Query.equal("campaignId", [campaignId]),
+            Query.equal("entityId", [action.entityId]),
+            Query.limit(1),
+          ],
+        });
+        const idRow = idRes.rows[0] as unknown as {
+          $id: string;
+          entityId: string;
+          publicProfileJson: string;
+          trueProfileJson: string;
+          revealedToUserIdsJson: string;
+        } | undefined;
+        if (!idRow) {
+          return NextResponse.json({ error: "Identidad no encontrada." }, { status: 404 });
+        }
+        const rev = safeJsonParse<{ revealedToAll?: boolean; revealedToUserIds?: string[] }>(
+          idRow.revealedToUserIdsJson,
+          {}
+        );
+        const currentRecord: ActorIdentityRecord = {
+          entityId: idRow.entityId,
+          campaignId,
+          publicProfile: safeJsonParse(idRow.publicProfileJson, {
+            displayName: "Desconocido",
+            title: "Desconocido",
+            disposition: "mysterious",
+          }),
+          trueProfile: safeJsonParse(idRow.trueProfileJson, {
+            trueName: "Desconocido",
+            role: "PNJ",
+            disposition: "neutral",
+            secretNotes: "",
+          }),
+          revealedToAll: Boolean(rev.revealedToAll),
+          revealedToUserIds: rev.revealedToUserIds ?? [],
+        };
+
+        let nextRecord: ActorIdentityRecord = currentRecord;
+        if (action.mode === "all") {
+          nextRecord = revealIdentityToAll(currentRecord);
+        } else if (action.mode === "hide") {
+          nextRecord = hideIdentity(currentRecord);
+        } else if (action.targetUserId) {
+          nextRecord = revealIdentityToPlayer(currentRecord, action.targetUserId);
+        }
+
+        await tablesDB.updateRow({
+          databaseId,
+          tableId: TABLE_IDS.entityIdentities,
+          rowId: idRow.$id,
+          data: {
+            revealedToUserIdsJson: JSON.stringify({
+              revealedToAll: nextRecord.revealedToAll,
+              revealedToUserIds: nextRecord.revealedToUserIds,
+            }),
+          },
+        });
+
+        const recipients = Array.from(new Set([campaign.dmUserId, ...campaign.memberUserIds]));
+        await Promise.all(
+          recipients.map((targetUserId) => {
+            const isTargetDm = targetUserId === campaign.dmUserId;
+            const proj = projectActorIdentityForViewer({
+              record: nextRecord,
+              viewerRole: isTargetDm ? "dm" : "player",
+              viewerUserId: targetUserId,
+            });
+            const projectedRecord: ActorIdentityRecord = isTargetDm
+              ? nextRecord
+              : {
+                  entityId: nextRecord.entityId,
+                  campaignId,
+                  publicProfile: nextRecord.publicProfile,
+                  trueProfile: proj.isIdentityRevealed
+                    ? {
+                        trueName: proj.displayName,
+                        role: proj.roleLabel,
+                        faction: proj.faction,
+                        disposition: proj.disposition,
+                        secretNotes: "",
+                      }
+                    : { trueName: "", role: "", disposition: "neutral", secretNotes: "" },
+                  revealedToAll: nextRecord.revealedToAll,
+                  revealedToUserIds: proj.isIdentityRevealed ? [targetUserId] : [],
+                };
+            const pkRowId =
+              `pk-${nextRecord.entityId}-${targetUserId}`
+                .replace(/[^a-zA-Z0-9._-]+/g, "-")
+                .slice(0, 36)
+                .replace(/^-+|-+$/g, "") || ID.unique();
+            return tablesDB.upsertRow({
+              databaseId,
+              tableId: TABLE_IDS.playerKnowledge,
+              rowId: pkRowId,
+              data: {
+                campaignId,
+                targetUserId,
+                subjectType: "identity",
+                subjectId: nextRecord.entityId,
+                revealedJson: JSON.stringify(projectedRecord),
+              },
+              permissions: [Permission.read(Role.user(targetUserId))],
+            });
+          })
+        );
+        return NextResponse.json({ ok: true, identity: nextRecord });
+      }
+
+      case "record_character_fall": {
+        const charRow = (await tablesDB.getRow({
           databaseId,
           tableId: TABLE_IDS.characters,
-          queries: [Query.equal("campaignId", [campaignId]), Query.limit(100)],
+          rowId: action.characterId,
+        })) as unknown as CharacterRow;
+        if (!isDm && charRow.userId !== user.id) {
+          return NextResponse.json({ error: "No autorizado para registrar la caída de este personaje." }, { status: 403 });
+        }
+        const sheet = deserializeCharacter(charRow);
+        const spawnCorpse = action.policy === "permadeath" || action.policy === "gritty";
+        const nextMortality = action.policy === "permadeath" ? "permadead" : "dead";
+        const sheetLocked = action.policy === "permadeath";
+
+        const memorialEntry =
+          action.policy !== "standard"
+            ? createMemorialEntry({
+                sheet,
+                campaignId,
+                causeOfDeath: action.causeOfDeath,
+                sessionNumber: action.sessionNumber ?? 1,
+                policy: action.policy,
+              })
+            : null;
+        const corpseChest = spawnCorpse
+          ? createLootableCorpseChest({
+              sheet,
+              campaignId,
+              sceneId: action.sceneId,
+            })
+          : null;
+        const hasLoot = Boolean(
+          corpseChest && (corpseChest.copper > 0 || corpseChest.items.length > 0)
+        );
+
+        const updatedSheet = {
+          ...sheet,
+          currentHp: 0,
+          mortalityState: nextMortality as typeof sheet.mortalityState,
+          sheetLocked,
+          wallet: hasLoot ? { ...EMPTY_WALLET } : sheet.wallet,
+          inventory: hasLoot ? [] : sheet.inventory,
+        };
+
+        await tablesDB.updateRow({
+          databaseId,
+          tableId: TABLE_IDS.characters,
+          rowId: action.characterId,
+          data: {
+            mortalityState: nextMortality,
+            sheetLocked,
+            sheetJson: JSON.stringify(updatedSheet),
+          },
         });
+
+        const tokId = `tok-${action.characterId}`.slice(0, 36);
+        await tablesDB
+          .updateRow({
+            databaseId,
+            tableId: TABLE_IDS.tokensPublic,
+            rowId: tokId,
+            data: { currentHp: 0, mortalityState: nextMortality },
+          })
+          .catch(() => undefined);
+
+        if (memorialEntry) {
+          await tablesDB.createRow({
+            databaseId,
+            tableId: TABLE_IDS.memorialHall,
+            rowId: ID.unique(),
+            data: {
+              campaignId,
+              characterId: sheet.id,
+              characterName: sheet.name.slice(0, 120),
+              causeOfDeath: memorialEntry.causeOfDeath,
+              sessionNumber: memorialEntry.sessionNumber,
+              statsJson: JSON.stringify({
+                race: sheet.race,
+                characterClass: sheet.characterClass,
+                level: sheet.level,
+                policy: action.policy,
+                diedAt: memorialEntry.diedAt,
+              }),
+            },
+          });
+        }
+
+        if (corpseChest && hasLoot) {
+          const chestRowId =
+            corpseChest.id.replace(/[^a-zA-Z0-9._-]+/g, "-").slice(0, 36).replace(/^-+|-+$/g, "") ||
+            ID.unique();
+          await tablesDB.createRow({
+            databaseId,
+            tableId: TABLE_IDS.chestsPublic,
+            rowId: chestRowId,
+            data: {
+              campaignId,
+              sceneId: corpseChest.sceneId,
+              title: corpseChest.title.slice(0, 120),
+              isLocked: false,
+              isOpened: true,
+              lootJson: JSON.stringify({
+                copper: corpseChest.copper,
+                items: corpseChest.items,
+              }),
+            },
+          });
+          corpseChest.id = chestRowId;
+        }
+
+        return NextResponse.json({
+          ok: true,
+          sheet: updatedSheet,
+          memorialEntry,
+          corpseChest: hasLoot ? corpseChest : null,
+        });
+      }
+
+      case "send_message": {
+        const [{ languages }, charsRes] = await Promise.all([
+          loadCampaignHomebrewRegistries({
+            tablesDB,
+            databaseId,
+            enabledPackIds: campaign.enabledPackIds,
+          }),
+          tablesDB.listRows({
+            databaseId,
+            tableId: TABLE_IDS.characters,
+            queries: [Query.equal("campaignId", [campaignId]), Query.limit(100)],
+          }),
+        ]);
         const chars = (charsRes.rows as unknown as CharacterRow[]).map(
           deserializeCharacter
         );
@@ -923,6 +1313,7 @@ export async function POST(request: Request) {
               language: action.language,
               recipientRole,
               recipientKnownLanguages: langMap.get(targetUserId) ?? ["Común"],
+              registry: languages,
             });
             return tablesDB.createRow({
               databaseId,

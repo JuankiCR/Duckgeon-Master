@@ -7,6 +7,7 @@ import {
   type GridType,
   type HexOrientation,
   type LightingLevel,
+  type MemorialEntry,
   type MortalityPolicy,
   type MortalityState,
   type ScenePortal,
@@ -240,6 +241,54 @@ export interface TokenPublicRow {
   isVisible: boolean;
 }
 
+const CONC_PREFIX = "__conc__:";
+const LIGHT_PREFIX = "__light__:";
+
+export function encodeTokenEffectsWithConcentration(
+  effectIds: readonly string[],
+  concentratingOn: string | null | undefined,
+  lightRadiusFeet?: number | null
+): string[] {
+  const cleaned = effectIds.filter(
+    (id) => !id.startsWith(CONC_PREFIX) && !id.startsWith(LIGHT_PREFIX)
+  );
+  const spell = concentratingOn?.trim();
+  if (spell) {
+    cleaned.push(`${CONC_PREFIX}${spell.slice(0, 80)}`);
+  }
+  if (typeof lightRadiusFeet === "number" && Number.isFinite(lightRadiusFeet) && lightRadiusFeet > 0) {
+    cleaned.push(`${LIGHT_PREFIX}${Math.min(120, Math.round(lightRadiusFeet))}`);
+  }
+  return cleaned;
+}
+
+export function decodeTokenEffectsWithConcentration(rawIds: readonly string[]): {
+  activeEffectIds: string[];
+  concentratingOn: string | null;
+  lightRadiusFeet: number;
+} {
+  const activeEffectIds: string[] = [];
+  let concentratingOn: string | null = null;
+  let lightRadiusFeet = 0;
+  for (const id of rawIds) {
+    if (typeof id !== "string") continue;
+    if (id.startsWith(CONC_PREFIX)) {
+      if (concentratingOn === null) {
+        const name = id.slice(CONC_PREFIX.length).trim();
+        if (name) concentratingOn = name;
+      }
+    } else if (id.startsWith(LIGHT_PREFIX)) {
+      const parsed = Number(id.slice(LIGHT_PREFIX.length));
+      if (Number.isFinite(parsed) && parsed > 0) {
+        lightRadiusFeet = Math.min(120, Math.round(parsed));
+      }
+    } else {
+      activeEffectIds.push(id);
+    }
+  }
+  return { activeEffectIds, concentratingOn, lightRadiusFeet };
+}
+
 export function serializeTokenData(campaignId: string, token: MapTokenState) {
   return {
     campaignId,
@@ -253,7 +302,13 @@ export function serializeTokenData(campaignId: string, token: MapTokenState) {
     currentHp: Math.max(0, Math.round(token.currentHp)),
     maxHp: Math.max(1, Math.round(token.maxHp)),
     armorClass: Math.max(1, Math.round(token.baseAc)),
-    activeEffectIdsJson: JSON.stringify(token.activeEffectIds),
+    activeEffectIdsJson: JSON.stringify(
+      encodeTokenEffectsWithConcentration(
+        token.activeEffectIds,
+        token.concentratingOn,
+        token.lightRadiusFeet
+      )
+    ),
     mortalityState: token.mortalityState,
     isVisible: true,
   };
@@ -279,6 +334,9 @@ export function deserializeToken(
       : entityType === "npc"
         ? "#10b981"
         : "#38bdf8";
+  const decodedEffects = decodeTokenEffectsWithConcentration(
+    safeJsonParse<string[]>(row.activeEffectIdsJson, [])
+  );
 
   return {
     id: row.$id,
@@ -295,10 +353,13 @@ export function deserializeToken(
     speedFeet: sheet?.baseSpeedFeet ?? 30,
     senses: sheet?.senses ?? [{ type: "normal", rangeFeet: 120 }],
     knownLanguages: sheet?.knownLanguages ?? ["Común"],
-    activeEffectIds: safeJsonParse<string[]>(row.activeEffectIdsJson, []),
+    activeEffectIds: decodedEffects.activeEffectIds,
     mortalityState: (row.mortalityState as MortalityState) || "alive",
     deathSaves: sheet?.deathSaves ?? { ...INITIAL_DEATH_SAVES },
-    concentratingOn: null,
+    concentratingOn: decodedEffects.concentratingOn,
+    ...(decodedEffects.lightRadiusFeet > 0
+      ? { lightRadiusFeet: decodedEffects.lightRadiusFeet }
+      : {}),
     isHostile: entityType === "monster",
     reachFeet: 5,
   };
@@ -395,5 +456,46 @@ export function deserializePlayerMessage(row: PlayerMessageRow): HudMessage {
       understands: Boolean(row.understands),
       knowsScript: Boolean(row.knowsScript),
     },
+  };
+}
+
+export interface MemorialHallRow {
+  $id: string;
+  $createdAt?: string;
+  campaignId: string;
+  characterId: string;
+  characterName: string;
+  causeOfDeath: string;
+  sessionNumber: number;
+  statsJson?: string | null;
+}
+
+export function deserializeMemorialRow(row: MemorialHallRow): MemorialEntry {
+  const stats = safeJsonParse<{
+    race?: string;
+    characterClass?: string;
+    level?: number;
+    policy?: MortalityPolicy;
+    diedAt?: string;
+  }>(row.statsJson, {});
+  const policy: MortalityPolicy =
+    stats.policy === "gritty" || stats.policy === "permadeath"
+      ? stats.policy
+      : "standard";
+  return {
+    id: row.$id,
+    campaignId: row.campaignId,
+    characterId: row.characterId,
+    characterName: row.characterName,
+    race: stats.race ?? "Desconocida",
+    characterClass: stats.characterClass ?? "Aventurero",
+    level: typeof stats.level === "number" && stats.level >= 1 ? Math.floor(stats.level) : 1,
+    causeOfDeath: row.causeOfDeath || "Cayó en combate",
+    sessionNumber:
+      typeof row.sessionNumber === "number" && row.sessionNumber >= 1
+        ? Math.floor(row.sessionNumber)
+        : 1,
+    policy,
+    diedAt: stats.diedAt ?? row.$createdAt ?? new Date().toISOString(),
   };
 }

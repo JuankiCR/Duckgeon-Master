@@ -52,6 +52,7 @@ export interface MapTokenState {
   mortalityState: MortalityState;
   deathSaves: DeathSaves;
   concentratingOn: string | null;
+  lightRadiusFeet?: number;
   isHostile: boolean;
   reachFeet: number;
 }
@@ -434,6 +435,7 @@ export interface MapStoreState {
   ) => { naturalRoll: number; transition: MortalityTransition } | null;
   stabilizeToken: (tokenId: string) => void;
   setTokenConcentration: (tokenId: string, spellName: string | null) => void;
+  setTokenLight: (tokenId: string, lightRadiusFeet: number) => void;
   setMortalityPolicy: (policy: MortalityPolicy) => void;
   toggleTokenEffect: (tokenId: string, effectId: string) => void;
   setTool: (tool: VttTool) => void;
@@ -809,6 +811,15 @@ export const useMapStore = create<MapStoreState>((set, get) => ({
     set((state) => ({
       tokens: state.tokens.map((t) =>
         t.id === tokenId ? { ...t, concentratingOn: spellName } : t
+      ),
+    })),
+
+  setTokenLight: (tokenId, lightRadiusFeet) =>
+    set((state) => ({
+      tokens: state.tokens.map((t) =>
+        t.id === tokenId
+          ? { ...t, lightRadiusFeet: Math.max(0, Math.min(120, Math.round(lightRadiusFeet))) }
+          : t
       ),
     })),
 

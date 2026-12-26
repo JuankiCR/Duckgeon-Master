@@ -89,6 +89,8 @@ function KonvaBattlemapStageInner({ width, height, isSpacePressed, onSyncAction,
   const armedAction = useSessionHudStore((s) => s.armedAction);
   const setArmedAction = useSessionHudStore((s) => s.setArmedAction);
   const setPendingRoll = useSessionHudStore((s) => s.setPendingRoll);
+  const pendingAoe = useSessionHudStore((s) => s.pendingAoe);
+  const setPendingAoe = useSessionHudStore((s) => s.setPendingAoe);
   const spendTurnMovement = useSessionHudStore((s) => s.spendTurnMovement);
   const addMessage = useSessionHudStore((s) => s.addMessage);
 
@@ -431,6 +433,12 @@ function KonvaBattlemapStageInner({ width, height, isSpacePressed, onSyncAction,
             isPaintingRef.current = true; pushHistorySnapshot();
             if ((activeTool === "fog_reveal" || activeTool === "fog_hide") && !scene.hasFog) updateActiveScene({ hasFog: true });
             applyBrushAt(cell);
+          } else if (activeTool === "aoe") {
+            const origin = aoeShape === "sphere" ? cell : selectedToken?.coord ?? cell;
+            const cells = derived.geometry
+              .getAoeCells({ shape: aoeShape, origin, target: cell, sizeFeet: aoeSizeFeet })
+              .filter((c) => derived.geometry.isWithinBounds(c, scene.cols, scene.rows));
+            setPendingAoe({ origin, target: cell, shape: aoeShape, sizeFeet: aoeSizeFeet, cells });
           } else if (activeTool === "measure") setMeasureOrigin(cell);
           else if (activeTool === "ping") triggerTacticalPing(cell);
         }}
@@ -451,9 +459,9 @@ function KonvaBattlemapStageInner({ width, height, isSpacePressed, onSyncAction,
         onMouseLeave={() => { gestures.handleStageMouseUpPan(); isPaintingRef.current = false; setHoveredCell(null); }}
       >
         <StaticTerrainLayer geometry={derived.geometry} allCells={derived.allCells} cols={scene.cols} rows={scene.rows} cellSizePx={scene.cellSizePx} tiles={scene.tiles} terrainRegistry={VTT_TERRAIN_REGISTRY} portals={scene.portals} sceneNames={sceneNames} isDmMode={isDmMode} showCoordinates={showCoordinates} zoom={gestures.zoom} />
-        <FogAndWeatherLayer geometry={derived.geometry} allCells={derived.allCells} cellSizePx={scene.cellSizePx} hasFog={scene.hasFog} lighting={scene.lighting} isDmMode={isDmMode} revealedSet={derived.revealedSet} activeLosSet={derived.activeLosSet} visionMode={derived.visionMode} bounds={derived.bounds} />
+        <FogAndWeatherLayer geometry={derived.geometry} allCells={derived.allCells} cellSizePx={scene.cellSizePx} hasFog={scene.hasFog} lighting={scene.lighting} isDmMode={isDmMode} revealedSet={derived.revealedSet} activeLosSet={derived.activeLosSet} visionMode={derived.visionMode} lightSources={derived.lightSources} bounds={derived.bounds} />
         <AnimatedEffectsLayer geometry={derived.geometry} cellSizePx={scene.cellSizePx} tiles={scene.tiles} portals={scene.portals} weather={derived.weather} combatFx={combatFx} pings={pings} performanceMode={performanceMode} bounds={derived.bounds} />
-        <TacticalOverlayLayer geometry={derived.geometry} allCells={derived.allCells} cellSizePx={scene.cellSizePx} activeTool={activeTool} hoveredCell={hoveredCell} brushRadius={brushRadius} inCombat={inCombat} reachableCosts={derived.reachableCosts} pathPreview={derived.pathPreview} tokenSpeedFeet={remainingMovementFeet ?? selectedToken?.speedFeet ?? 30} armedOverlay={armedOverlay} tiles={scene.tiles} terrainRegistry={VTT_TERRAIN_REGISTRY} aoeCells={derived.aoeCells} measureOrigin={measureOrigin} />
+        <TacticalOverlayLayer geometry={derived.geometry} allCells={derived.allCells} cellSizePx={scene.cellSizePx} activeTool={activeTool} hoveredCell={hoveredCell} brushRadius={brushRadius} inCombat={inCombat} reachableCosts={derived.reachableCosts} pathPreview={derived.pathPreview} tokenSpeedFeet={remainingMovementFeet ?? selectedToken?.speedFeet ?? 30} armedOverlay={armedOverlay} tiles={scene.tiles} terrainRegistry={VTT_TERRAIN_REGISTRY} aoeCells={pendingAoe ? pendingAoe.cells : derived.aoeCells} measureOrigin={measureOrigin} />
         <TokensLayer
           geometry={derived.geometry} cellSizePx={scene.cellSizePx} tokens={sceneTokens} selectedTokenId={selectedTokenId}
           canDrag={!armedAction && activeTool !== "ping" && (activeTool === "select" || (isDmMode && activeTool === "portal")) && !isPanMode && (isDmMode || !movementPaused)}

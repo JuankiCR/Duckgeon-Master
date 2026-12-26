@@ -5,7 +5,6 @@ import {
   buildCharacterHotbarSlots,
   buildDefaultUtilityHotbar,
   buildMonsterHotbarSlots,
-  createDefaultEngineRegistries,
   deriveEffectiveCharacterStats,
   rollD20,
   type DynamicHotbarSlot,
@@ -15,9 +14,8 @@ import { SHARED_ITEM_REGISTRY, useEconomyStore } from "@/store/economyStore";
 import { SHARED_BACKGROUND_REGISTRY } from "@/store/workshopStore";
 import { useMapStore } from "@/store/mapStore";
 import { useSessionHudStore } from "@/store/sessionHudStore";
+import { VTT_ENGINE_REGISTRIES } from "@/components/vtt/useBattlemapDerivedState";
 import type { VttSyncAction } from "@/components/vtt/useCampaignVttSync";
-
-const engineRegistries = createDefaultEngineRegistries();
 
 interface HotbarWidgetProps {
   onSyncAction?: (action: VttSyncAction) => Promise<unknown>;
@@ -62,8 +60,8 @@ export function HotbarWidget({ onSyncAction }: HotbarWidgetProps) {
       const derived = deriveEffectiveCharacterStats(
         activeSheet,
         SHARED_ITEM_REGISTRY,
-        engineRegistries,
-        { lighting: scene.lighting, weather: engineRegistries.weathers.get(scene.weatherId) },
+        VTT_ENGINE_REGISTRIES,
+        { lighting: scene.lighting, weather: VTT_ENGINE_REGISTRIES.weathers.get(scene.weatherId) },
         SHARED_BACKGROUND_REGISTRY
       );
       return buildCharacterHotbarSlots(activeSheet, SHARED_ITEM_REGISTRY, derived);

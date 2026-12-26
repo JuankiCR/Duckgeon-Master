@@ -94,6 +94,7 @@ export interface WorkshopStoreState {
   selectPack: (packId: string) => void;
   togglePack: (packId: string) => void;
   loadRemotePacks: () => Promise<void>;
+  syncCampaignPacks: (campaignEnabledPackIds: readonly string[]) => void;
   addEntryToPack: (packId: string, entry: HomebrewEntry) => { ok: true } | { ok: false; error: string };
   removeEntryFromPack: (packId: string, entryId: string) => void;
   importPackJson: (rawJson: string) => { ok: true; message: string } | { ok: false; error: string };
@@ -107,6 +108,13 @@ export const useWorkshopStore = create<WorkshopStoreState>((set, get) => ({
   loadingRemote: false,
 
   selectPack: (packId) => set({ selectedPackId: packId }),
+
+  syncCampaignPacks: (campaignEnabledPackIds) => {
+    const { packs, enabledPackIds } = get();
+    const nextEnabled = Array.from(new Set([...enabledPackIds, ...campaignEnabledPackIds]));
+    syncEnabledPacks(packs, nextEnabled);
+    set({ enabledPackIds: nextEnabled });
+  },
 
   loadRemotePacks: async () => {
     set({ loadingRemote: true });

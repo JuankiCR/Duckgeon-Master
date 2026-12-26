@@ -194,6 +194,10 @@ export interface EconomyStoreState {
     memorialEntries?: MemorialEntry[];
   }) => void;
   upsertCharacterSheet: (sheet: CharacterSheet) => void;
+  upsertRemoteShop: (shop: Shop) => void;
+  upsertRemoteChest: (chest: Chest) => void;
+  upsertRemoteMemorial: (entry: MemorialEntry) => void;
+  appendLedgerEntry: (entry: LedgerEntry) => void;
   resetEconomyDemo: () => void;
 }
 
@@ -423,6 +427,43 @@ export const useEconomyStore = create<EconomyStoreState>((set, get) => ({
           : [...state.sheets, sheet],
       };
     }),
+
+  upsertRemoteShop: (shop) =>
+    set((state) => {
+      const exists = state.shops.some((s) => s.id === shop.id);
+      return {
+        shops: exists
+          ? state.shops.map((s) => (s.id === shop.id ? shop : s))
+          : [...state.shops, shop],
+      };
+    }),
+
+  upsertRemoteChest: (chest) =>
+    set((state) => {
+      const exists = state.chests.some((c) => c.id === chest.id);
+      return {
+        chests: exists
+          ? state.chests.map((c) => (c.id === chest.id ? chest : c))
+          : [chest, ...state.chests],
+      };
+    }),
+
+  upsertRemoteMemorial: (entry) =>
+    set((state) => {
+      const exists = state.memorialEntries.some((m) => m.id === entry.id);
+      return {
+        memorialEntries: exists
+          ? state.memorialEntries.map((m) => (m.id === entry.id ? entry : m))
+          : [entry, ...state.memorialEntries],
+      };
+    }),
+
+  appendLedgerEntry: (entry) =>
+    set((state) => ({
+      ledger: state.ledger.some((l) => l.id === entry.id)
+        ? state.ledger
+        : [entry, ...state.ledger],
+    })),
 
   resetEconomyDemo: () =>
     set({

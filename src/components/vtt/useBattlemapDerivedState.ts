@@ -10,6 +10,7 @@ import {
   findPath,
   type CellCoord,
   type EffectiveVisionMode,
+  type LightSourceOnMap,
 } from "@engine";
 import type { MapTokenState, SceneState, VttTool } from "@/store/mapStore";
 
@@ -85,6 +86,30 @@ export function useBattlemapDerivedState(params: {
     [scene.revealedKeys]
   );
 
+  const lightSources = useMemo<LightSourceOnMap[]>(() => {
+    const sources: LightSourceOnMap[] = [];
+    for (const t of sceneTokens) {
+      if (t.lightRadiusFeet && t.lightRadiusFeet > 0 && t.currentHp > 0) {
+        sources.push({
+          coord: t.coord,
+          brightRadiusFeet: t.lightRadiusFeet,
+          dimRadiusFeet: 0,
+        });
+      }
+    }
+    for (const [k, tileId] of Object.entries(scene.tiles)) {
+      if (tileId === "hazard_fire" || tileId === "hazard_brazier") {
+        const [qStr, rStr] = k.split(",");
+        const q = Number(qStr);
+        const r = Number(rStr);
+        if (Number.isFinite(q) && Number.isFinite(r)) {
+          sources.push({ coord: { q, r }, brightRadiusFeet: 20, dimRadiusFeet: 15 });
+        }
+      }
+    }
+    return sources;
+  }, [scene.tiles, sceneTokens]);
+
   const { activeLosSet, visionMode } = useMemo(() => {
     const viewers = perspectiveTokenId
       ? sceneTokens.filter((t) => t.id === perspectiveTokenId)
@@ -113,6 +138,7 @@ export function useBattlemapDerivedState(params: {
         baseSenses: v.senses,
         activeEffects: effects,
         environment: { lighting: scene.lighting, weather },
+        lightSources,
       });
       for (const k of res.visibleKeys) combined.add(k);
       if (rank[res.vision.visionMode] > rank[bestMode]) {
@@ -120,7 +146,7 @@ export function useBattlemapDerivedState(params: {
       }
     }
     return { activeLosSet: combined, visionMode: bestMode };
-  }, [geometry, perspectiveTokenId, scene, sceneTokens, weather]);
+  }, [geometry, lightSources, perspectiveTokenId, scene, sceneTokens, weather]);
 
   const hostileThreatZones = useMemo(
     () =>
@@ -216,6 +242,7 @@ export function useBattlemapDerivedState(params: {
     revealedSet,
     activeLosSet,
     visionMode,
+    lightSources,
     reachableCosts,
     pathPreview,
     aoeCells,

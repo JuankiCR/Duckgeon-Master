@@ -3,16 +3,15 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   cellKey,
-  createDefaultEngineRegistries,
   offsetToAxial,
   type AoeShape,
   type LightingLevel,
 } from "@engine";
 import { useMapStore, type SceneState } from "@/store/mapStore";
+import { useWorkshopStore } from "@/store/workshopStore";
+import { VTT_ENGINE_REGISTRIES } from "../useBattlemapDerivedState";
 import type { VttSyncAction } from "../useCampaignVttSync";
 import { DmTerrainPalette } from "./DmTerrainPalette";
-
-const engineRegistries = createDefaultEngineRegistries();
 
 const LIGHTING_OPTIONS: ReadonlyArray<{ id: LightingLevel; label: string }> = [
   { id: "bright", label: "Luz brillante" },
@@ -46,7 +45,13 @@ export function DmTerrainTab({ scene, onSyncAction }: DmTerrainTabProps) {
   const setAoeSizeFeet = useMapStore((s) => s.setAoeSizeFeet);
   const setShowCoordinates = useMapStore((s) => s.setShowCoordinates);
 
-  const weathers = useMemo(() => engineRegistries.weathers.list(), []);
+  const enabledPackIds = useWorkshopStore((s) => s.enabledPackIds);
+  const packs = useWorkshopStore((s) => s.packs);
+  const weathers = useMemo(
+    () => VTT_ENGINE_REGISTRIES.weathers.list(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [enabledPackIds, packs]
+  );
 
   const syncPatch = (patch: Parameters<typeof updateActiveScene>[0] & { tiles?: Record<string, string>; revealedKeys?: string[] }) => {
     updateActiveScene(patch);

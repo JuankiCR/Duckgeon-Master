@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   buildBlankStarterScene,
+  decodeTokenEffectsWithConcentration,
   deserializeCampaign,
+  deserializeMemorialRow,
   deserializeScene,
   deserializeToken,
+  encodeTokenEffectsWithConcentration,
   generateJoinCode,
   serializeSceneData,
   serializeTokenData,
@@ -99,5 +102,60 @@ describe("server/campaigns/serializers", () => {
     );
     expect(camp.role).toBe("player");
     expect(camp.memberCount).toBe(1);
+  });
+
+  it("codifica y decodifica concentratingOn dentro de activeEffectIdsJson", () => {
+    const encoded = encodeTokenEffectsWithConcentration(
+      ["bendicion", "__conc__:Viejo Conjuro", "__light__:20"],
+      "Escudo de Fe",
+      40
+    );
+    expect(encoded).toEqual(["bendicion", "__conc__:Escudo de Fe", "__light__:40"]);
+
+    const decoded = decodeTokenEffectsWithConcentration(encoded);
+    expect(decoded.activeEffectIds).toEqual(["bendicion"]);
+    expect(decoded.concentratingOn).toBe("Escudo de Fe");
+    expect(decoded.lightRadiusFeet).toBe(40);
+
+    const token: MapTokenState = {
+      id: "tok-conc",
+      sceneId: "sc-1",
+      name: "Lyra",
+      entityType: "character",
+      coord: { q: 1, r: 1 },
+      sizeCells: 1,
+      color: "#38bdf8",
+      currentHp: 18,
+      maxHp: 18,
+      baseAc: 15,
+      speedFeet: 30,
+      senses: [{ type: "normal", rangeFeet: 120 }],
+      knownLanguages: ["Común"],
+      activeEffectIds: ["bendicion"],
+      mortalityState: "alive",
+      deathSaves: { successes: 0, failures: 0 },
+      concentratingOn: "Detectar Magia",
+      lightRadiusFeet: 30,
+      isHostile: false,
+      reachFeet: 5,
+    };
+    const tokData = serializeTokenData("camp-1", token);
+    const roundtrip = deserializeToken({ $id: "tok-conc", ...tokData });
+    expect(roundtrip.activeEffectIds).toEqual(["bendicion"]);
+    expect(roundtrip.concentratingOn).toBe("Detectar Magia");
+    expect(roundtrip.lightRadiusFeet).toBe(30);
+
+    const mem = deserializeMemorialRow({
+      $id: "mem-1",
+      campaignId: "camp-1",
+      characterId: "ch-1",
+      characterName: "Bram",
+      causeOfDeath: "Daño masivo",
+      sessionNumber: 2,
+      statsJson: JSON.stringify({ race: "Humano", characterClass: "Guerrero", level: 3, policy: "permadeath", diedAt: "2026-12-25T10:00:00.000Z" }),
+    });
+    expect(mem.characterName).toBe("Bram");
+    expect(mem.policy).toBe("permadeath");
+    expect(mem.level).toBe(3);
   });
 });

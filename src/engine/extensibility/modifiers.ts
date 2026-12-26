@@ -101,6 +101,12 @@ export const ModifierEffectSchema = z.discriminatedUnion("kind", [
     damageType: z.string().min(1),
     reason: z.string().optional(),
   }),
+  z.object({
+    kind: z.literal("light_source"),
+    brightRadiusFeet: z.number().int().min(0),
+    dimRadiusFeet: z.number().int().min(0).default(0),
+    reason: z.string().optional(),
+  }),
 ]);
 export type ModifierEffect = z.infer<typeof ModifierEffectSchema>;
 
@@ -412,6 +418,8 @@ export interface EvaluatedModifiers {
   resistances: string[];
   immunities: string[];
   vulnerabilities: string[];
+  brightLightRadiusFeet: number;
+  lightRadiusFeet: number;
 }
 
 function createEmptyRollSummary(): RollScopeSummary {
@@ -457,6 +465,8 @@ export function evaluateModifiers(
   const resistances = new Set<string>();
   const immunities = new Set<string>();
   const vulnerabilities = new Set<string>();
+  let brightLightRadiusFeet = 0;
+  let lightRadiusFeet = 0;
 
   for (const { modifier } of allModifiers) {
     switch (modifier.kind) {
@@ -481,6 +491,14 @@ export function evaluateModifiers(
         if (modifier.mode === "resistance") resistances.add(dt);
         if (modifier.mode === "immunity") immunities.add(dt);
         if (modifier.mode === "vulnerability") vulnerabilities.add(dt);
+        break;
+      }
+      case "light_source": {
+        brightLightRadiusFeet = Math.max(brightLightRadiusFeet, modifier.brightRadiusFeet);
+        lightRadiusFeet = Math.max(
+          lightRadiusFeet,
+          modifier.brightRadiusFeet + (modifier.dimRadiusFeet ?? 0)
+        );
         break;
       }
       case "vision_sense":
@@ -508,5 +526,7 @@ export function evaluateModifiers(
     resistances: Array.from(resistances),
     immunities: Array.from(immunities),
     vulnerabilities: Array.from(vulnerabilities),
+    brightLightRadiusFeet,
+    lightRadiusFeet,
   };
 }

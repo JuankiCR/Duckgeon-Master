@@ -85,6 +85,7 @@ export function VttWorkspace() {
       } else if (e.key === "Escape") {
         setTool("select");
         useSessionHudStore.getState().setArmedAction(null);
+        useSessionHudStore.getState().setPendingAoe(null);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) redo();
