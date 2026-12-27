@@ -26,6 +26,11 @@ import {
   type CharacterRow,
   type TokenPublicRow,
 } from "@/server/campaigns/serializers";
+import {
+  checkCharacterCampaignHomebrewCompatibility,
+  loadCampaignHomebrewRegistries,
+  type CampaignHomebrewRegistries,
+} from "@/server/workshop/loadCampaignHomebrew";
 import type { MapTokenState } from "@/store/mapStore";
 
 const CreateCharacterBodySchema = z.object({
@@ -41,6 +46,7 @@ const AssignCharacterBodySchema = z.object({
 async function ensureTokenForCharacter(params: {
   campaignRow: CampaignRow;
   sheet: CharacterSheet;
+  registries?: Pick<CampaignHomebrewRegistries, "items" | "engine" | "backgrounds">;
 }): Promise<MapTokenState | null> {
   const { tablesDB, databaseId } = getAdminAppwrite();
   const activeSceneId = params.campaignRow.activeSceneId;
@@ -73,10 +79,10 @@ async function ensureTokenForCharacter(params: {
 
   const derived = deriveEffectiveCharacterStats(
     params.sheet,
-    createDefaultItemRegistry(),
-    createDefaultEngineRegistries(),
+    params.registries?.items ?? createDefaultItemRegistry(),
+    params.registries?.engine ?? createDefaultEngineRegistries(),
     { lighting: "bright" },
-    createDefaultBackgroundRegistry()
+    params.registries?.backgrounds ?? createDefaultBackgroundRegistry()
   );
 
   const token: MapTokenState = {
@@ -98,6 +104,9 @@ async function ensureTokenForCharacter(params: {
     mortalityState: params.sheet.mortalityState,
     deathSaves: params.sheet.deathSaves,
     concentratingOn: null,
+    ...(derived.evaluatedModifiers.lightRadiusFeet > 0
+      ? { lightRadiusFeet: derived.evaluatedModifiers.lightRadiusFeet }
+      : {}),
     isHostile: false,
     reachFeet: 5,
   };
@@ -201,11 +210,29 @@ export async function POST(request: Request) {
       },
     });
 
+    let campaignRegistries: CampaignHomebrewRegistries | null = null;
+    if (campaignRow) {
+      const camp = deserializeCampaign(campaignRow, user.id);
+      campaignRegistries = await loadCampaignHomebrewRegistries({
+        tablesDB,
+        databaseId,
+        enabledPackIds: camp.enabledPackIds,
+      });
+    }
+
     const token = campaignRow
-      ? await ensureTokenForCharacter({ campaignRow, sheet })
+      ? await ensureTokenForCharacter({
+          campaignRow,
+          sheet,
+          registries: campaignRegistries ?? undefined,
+        })
       : null;
 
-    return NextResponse.json({ sheet, token }, { status: 201 });
+    const homebrewWarnings = campaignRegistries
+      ? checkCharacterCampaignHomebrewCompatibility(sheet, campaignRegistries)
+      : [];
+
+    return NextResponse.json({ sheet, token, homebrewWarnings }, { status: 201 });
   } catch (err) {
     if (err instanceof AuthRequiredError) return unauthorizedJson(err);
     return NextResponse.json(
@@ -266,12 +293,24 @@ export async function PATCH(request: Request) {
       },
     });
 
+    const registries = await loadCampaignHomebrewRegistries({
+      tablesDB,
+      databaseId,
+      enabledPackIds: camp.enabledPackIds,
+    });
+
     const token = await ensureTokenForCharacter({
       campaignRow,
       sheet: updatedSheet,
+      registries,
     });
 
-    return NextResponse.json({ sheet: updatedSheet, token });
+    const homebrewWarnings = checkCharacterCampaignHomebrewCompatibility(
+      updatedSheet,
+      registries
+    );
+
+    return NextResponse.json({ sheet: updatedSheet, token, homebrewWarnings });
   } catch (err) {
     if (err instanceof AuthRequiredError) return unauthorizedJson(err);
     return NextResponse.json(

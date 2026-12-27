@@ -7,6 +7,7 @@ import {
   BUILTIN_LANGUAGES,
   type BackgroundDefinition,
   type ClassSkillRule,
+  type LanguageDefinition,
 } from "@engine";
 
 interface Props {
@@ -23,6 +24,7 @@ interface Props {
   bonusLanguagesAllowed: number;
   selectedBonusLanguages: readonly string[];
   onToggleBonusLanguage: (langName: string) => void;
+  bonusLanguageOptions?: readonly LanguageDefinition[];
 }
 
 export function WizardStepBackground(p: Props) {
@@ -31,8 +33,10 @@ export function WizardStepBackground(p: Props) {
   const bgSkillSet = new Set(activeBg?.skillProficiencies ?? []);
   const activeAlign =
     BUILTIN_ALIGNMENTS.find((a) => a.name === p.alignment) ?? BUILTIN_ALIGNMENTS[1]!;
-  const availableBonusLangs = BUILTIN_LANGUAGES.filter(
-    (l) => !p.defaultLanguages.includes(l.name) && l.type !== "secret"
+  const langPool =
+    p.bonusLanguageOptions ?? BUILTIN_LANGUAGES.filter((l) => l.type !== "secret");
+  const availableBonusLangs = langPool.filter(
+    (l) => !p.defaultLanguages.includes(l.name)
   );
 
   return (

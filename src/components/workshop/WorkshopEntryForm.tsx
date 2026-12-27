@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Plus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Plus, Save, X } from "lucide-react";
 import { RUNIC_ALPHABETS, type EquipSlot, type HomebrewEntry, type ItemCategory } from "@engine";
 import { buildWorkshopEntry } from "./buildWorkshopEntry";
 
@@ -19,8 +19,14 @@ const INPUT_CLS =
   "rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none transition-[border-color] duration-150 focus:border-amber-500";
 
 export function WorkshopEntryForm(props: {
-  onAdd: (entry: HomebrewEntry) => { ok: true } | { ok: false; error: string };
+  editingEntry?: HomebrewEntry | null;
+  onCancelEdit?: () => void;
+  onSave: (
+    entry: HomebrewEntry,
+    previousEntryId?: string
+  ) => Promise<{ ok: true } | { ok: false; error: string }>;
 }) {
+  const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState<EntryTab>("background");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -48,25 +54,107 @@ export function WorkshopEntryForm(props: {
   const [bgGold, setBgGold] = useState(15);
   const [bgBonusLangs, setBgBonusLangs] = useState(1);
 
-  const submit = () => {
+  useEffect(() => {
+    const entry = props.editingEntry;
+    if (!entry) return;
+    setTab(entry.kind);
+    setName(entry.data.name);
+    setDescription(entry.data.description);
+    setFeedback(null);
+
+    if (entry.kind === "item") {
+      setItemCategory(entry.data.category);
+      setItemCostCopper(entry.data.baseCostCopper);
+      setItemEquipSlot(entry.data.equipSlot);
+      setItemRequiresAttunement(entry.data.requiresAttunement);
+      const healAction = entry.data.useActions.find((a) => a.kind === "heal");
+      setItemHeal(healAction && "formula" in healAction ? healAction.formula : "");
+      const acMod = entry.data.passiveModifiers.find(
+        (m) => m.kind === "stat_bonus" && m.target === "ac"
+      );
+      setItemAcBonus(acMod && "value" in acMod ? acMod.value : 0);
+      const dvMod = entry.data.passiveModifiers.find(
+        (m) => m.kind === "vision_sense" && m.sense === "darkvision"
+      );
+      setItemDarkvisionFeet(dvMod && "rangeFeet" in dvMod ? String(dvMod.rangeFeet) : "");
+      const lightMod = entry.data.passiveModifiers.find((m) => m.kind === "light_source");
+      setItemBrightLightFeet(
+        lightMod && "brightRadiusFeet" in lightMod ? String(lightMod.brightRadiusFeet) : ""
+      );
+    } else if (entry.kind === "status_effect") {
+      const cap = entry.data.modifiers.find((m) => m.kind === "vision_cap");
+      setVisionCap(cap && "maxRangeFeet" in cap ? String(cap.maxRangeFeet) : "");
+      const dv = entry.data.modifiers.find(
+        (m) => m.kind === "vision_sense" && m.sense === "darkvision"
+      );
+      setDarkvisionFeet(dv && "rangeFeet" in dv ? String(dv.rangeFeet) : "");
+      const ac = entry.data.modifiers.find(
+        (m) => m.kind === "stat_bonus" && m.target === "ac"
+      );
+      setEffectAcBonus(ac && "value" in ac ? ac.value : 0);
+      setAttackDisadv(
+        entry.data.modifiers.some(
+          (m) =>
+            m.kind === "roll_modifier" &&
+            m.scope === "attack" &&
+            m.mode === "disadvantage"
+        )
+      );
+    } else if (entry.kind === "weather") {
+      setWeatherCap(entry.data.visionCapFeet ?? 20);
+      setWeatherMoveMult(entry.data.movementCostMultiplier);
+    } else if (entry.kind === "language") {
+      setLangType(entry.data.type);
+      setLangScript(entry.data.script);
+    } else if (entry.kind === "background") {
+      setBgTagline(entry.data.tagline);
+      setBgSkills(entry.data.skillProficiencies.join(", "));
+      setBgFeatureName(entry.data.feature.name);
+      setBgFeatureDesc(entry.data.feature.description);
+      setBgGold(entry.data.startingGold);
+      setBgBonusLangs(entry.data.bonusLanguagesCount);
+    }
+  }, [props.editingEntry]);
+
+  const submit = async () => {
     const cleanName = name.trim();
     if (!cleanName) return setFeedback("Escribe un nombre.");
-    const res = props.onAdd(
-      buildWorkshopEntry({
-        tab, name: cleanName, description, itemCategory, itemCostCopper, itemHeal, itemAcBonus,
-        itemEquipSlot, itemRequiresAttunement, itemDarkvisionFeet, itemBrightLightFeet,
-        visionCap, darkvisionFeet, effectAcBonus, attackDisadv, weatherCap, weatherMoveMult,
-        langType, langScript, bgTagline, bgSkills, bgFeatureName, bgFeatureDesc, bgGold, bgBonusLangs,
-      })
-    );
+    setSaving(true);
+    const built = buildWorkshopEntry({
+      tab, name: cleanName, description, itemCategory, itemCostCopper, itemHeal, itemAcBonus,
+      itemEquipSlot, itemRequiresAttunement, itemDarkvisionFeet, itemBrightLightFeet,
+      visionCap, darkvisionFeet, effectAcBonus, attackDisadv, weatherCap, weatherMoveMult,
+      langType, langScript, bgTagline, bgSkills, bgFeatureName, bgFeatureDesc, bgGold, bgBonusLangs,
+    });
+    const res = await props.onSave(built, props.editingEntry?.data.id);
+    setSaving(false);
     if (!res.ok) return setFeedback(`Error: ${res.error}`);
     setName("");
     setDescription("");
-    setFeedback(`Añadido "${cleanName}" y sincronizado con el Creador/VTT.`);
+    setFeedback(
+      props.editingEntry
+        ? `Actualizado "${cleanName}".`
+        : `Añadido "${cleanName}" y sincronizado.`
+    );
+    props.onCancelEdit?.();
   };
+
+  const isEditing = Boolean(props.editingEntry);
 
   return (
     <div className="rounded-xl border border-slate-800 bg-[#131a24] p-4">
+      {isEditing && (
+        <div className="mb-3 flex items-center justify-between rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs text-sky-200">
+          <span>Editando: <strong>{props.editingEntry?.data.name}</strong></span>
+          <button
+            type="button"
+            onClick={() => props.onCancelEdit?.()}
+            className="inline-flex items-center gap-1 text-[11px] text-sky-100 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" /> Cancelar
+          </button>
+        </div>
+      )}
       <div className="mb-3 flex flex-wrap gap-1.5">
         {TABS.map((t) => (
           <button
@@ -233,9 +321,26 @@ export function WorkshopEntryForm(props: {
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs text-emerald-300">{feedback ?? "Validado con Zod antes de registrar."}</span>
-        <button type="button" onClick={submit} className="dm-btn-press inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400">
-          <Plus className="h-3.5 w-3.5" /> Añadir al Pack
-        </button>
+        <div className="flex gap-2">
+          {isEditing && (
+            <button
+              type="button"
+              onClick={() => props.onCancelEdit?.()}
+              className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-300"
+            >
+              Cancelar
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void submit()}
+            className="dm-btn-press inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+          >
+            {isEditing ? <Save className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+            {saving ? "Guardando..." : isEditing ? "Guardar cambios" : "Añadir al Pack"}
+          </button>
+        </div>
       </div>
     </div>
   );

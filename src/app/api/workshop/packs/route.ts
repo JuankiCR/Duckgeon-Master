@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { Query } from "node-appwrite";
+import { z } from "zod";
 import {
   createStarterCrimsonCryptPack,
   HomebrewPackSchema,
@@ -12,7 +13,14 @@ import {
   requireAuthUser,
   unauthorizedJson,
 } from "@/server/auth/requireAuth";
-import { safeJsonParse } from "@/server/campaigns/serializers";
+import { deserializeCampaign, safeJsonParse, type CampaignRow } from "@/server/campaigns/serializers";
+
+export interface WorkshopPackApiRecord extends HomebrewPack {
+  ownerUserId?: string;
+  isPublic: boolean;
+  isOwner: boolean;
+  isStarter: boolean;
+}
 
 interface PackRow {
   $id: string;
@@ -25,6 +33,10 @@ interface PackRow {
   isPublic: boolean;
 }
 
+const SavePackBodySchema = HomebrewPackSchema.extend({
+  isPublic: z.boolean().optional(),
+});
+
 function toRowId(packId: string): string {
   const clean = packId
     .toLowerCase()
@@ -33,7 +45,7 @@ function toRowId(packId: string): string {
   return clean.slice(0, 36).replace(/[-._]+$/, "") || `pack-${Date.now().toString(36)}`;
 }
 
-function deserializePack(row: PackRow): HomebrewPack | null {
+function deserializePack(row: PackRow, viewerUserId: string): WorkshopPackApiRecord | null {
   const entries = safeJsonParse<unknown[]>(row.entriesJson, []);
   const parsed = HomebrewPackSchema.safeParse({
     id: row.$id,
@@ -43,27 +55,66 @@ function deserializePack(row: PackRow): HomebrewPack | null {
     description: row.description ?? "",
     entries,
   });
-  return parsed.success ? parsed.data : null;
+  if (!parsed.success) return null;
+  return {
+    ...parsed.data,
+    ownerUserId: row.ownerUserId,
+    isPublic: Boolean(row.isPublic),
+    isOwner: row.ownerUserId === viewerUserId,
+    isStarter: false,
+  };
 }
 
 export async function GET(request: Request) {
   try {
     const user = await requireAuthUser(request);
     const { tablesDB, databaseId } = getAdminAppwrite();
-    const res = await tablesDB.listRows({
-      databaseId,
-      tableId: TABLE_IDS.homebrewPacks,
-      queries: [Query.limit(100)],
-    });
+    const [packsRes, campsRes] = await Promise.all([
+      tablesDB.listRows({
+        databaseId,
+        tableId: TABLE_IDS.homebrewPacks,
+        queries: [Query.limit(100)],
+      }),
+      tablesDB.listRows({
+        databaseId,
+        tableId: TABLE_IDS.campaigns,
+        queries: [Query.limit(100)],
+      }),
+    ]);
 
-    const dbPacks = (res.rows as unknown as PackRow[])
-      .filter((r) => r.isPublic || r.ownerUserId === user.id)
-      .map(deserializePack)
-      .filter((p): p is HomebrewPack => Boolean(p));
+    const memberCampaignPackIds = new Set<string>();
+    for (const rawCamp of campsRes.rows as unknown as CampaignRow[]) {
+      const camp = deserializeCampaign(rawCamp, user.id);
+      if (camp.dmUserId === user.id || camp.memberUserIds.includes(user.id)) {
+        for (const pid of camp.enabledPackIds) {
+          memberCampaignPackIds.add(toRowId(pid));
+          memberCampaignPackIds.add(pid);
+        }
+      }
+    }
+
+    const dbPacks = (packsRes.rows as unknown as PackRow[])
+      .filter(
+        (r) =>
+          r.isPublic ||
+          r.ownerUserId === user.id ||
+          memberCampaignPackIds.has(r.$id)
+      )
+      .map((r) => deserializePack(r, user.id))
+      .filter((p): p is WorkshopPackApiRecord => Boolean(p));
 
     const starter = createStarterCrimsonCryptPack();
-    const hasStarter = dbPacks.some((p) => p.id === toRowId(starter.id) || p.id === starter.id);
-    const packs = hasStarter ? dbPacks : [starter, ...dbPacks];
+    const starterRecord: WorkshopPackApiRecord = {
+      ...starter,
+      ownerUserId: "system",
+      isPublic: true,
+      isOwner: false,
+      isStarter: true,
+    };
+    const hasStarter = dbPacks.some(
+      (p) => p.id === toRowId(starter.id) || p.id === starter.id
+    );
+    const packs = hasStarter ? dbPacks : [starterRecord, ...dbPacks];
 
     return NextResponse.json({ packs });
   } catch (err) {
@@ -79,7 +130,7 @@ export async function POST(request: Request) {
   try {
     const user = await requireAuthUser(request);
     const raw = await request.json();
-    const parsed = HomebrewPackSchema.safeParse(raw);
+    const parsed = SavePackBodySchema.safeParse(raw);
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.issues[0]?.message ?? "Pack inválido." },
@@ -89,6 +140,41 @@ export async function POST(request: Request) {
 
     const { tablesDB, databaseId } = getAdminAppwrite();
     const rowId = toRowId(parsed.data.id);
+    const starterId = toRowId(createStarterCrimsonCryptPack().id);
+
+    if (rowId === starterId) {
+      return NextResponse.json(
+        {
+          error:
+            "El pack oficial de ejemplo es de solo lectura. Duplícalo para crear tu propia versión.",
+        },
+        { status: 403 }
+      );
+    }
+
+    let existing: PackRow | null = null;
+    try {
+      existing = (await tablesDB.getRow({
+        databaseId,
+        tableId: TABLE_IDS.homebrewPacks,
+        rowId,
+      })) as unknown as PackRow;
+    } catch {
+      existing = null;
+    }
+
+    if (existing && existing.ownerUserId !== user.id) {
+      return NextResponse.json(
+        {
+          error:
+            "Este pack pertenece a otro creador. Duplícalo para editar tu propia copia.",
+        },
+        { status: 403 }
+      );
+    }
+
+    const isPublic = parsed.data.isPublic ?? existing?.isPublic ?? true;
+    const author = (parsed.data.author || user.name || "DM").slice(0, 120);
 
     await tablesDB.upsertRow({
       databaseId,
@@ -98,14 +184,27 @@ export async function POST(request: Request) {
         ownerUserId: user.id,
         name: parsed.data.name.slice(0, 140),
         version: parsed.data.version.slice(0, 32),
-        author: (parsed.data.author || user.name).slice(0, 120),
+        author,
         description: parsed.data.description,
         entriesJson: JSON.stringify(parsed.data.entries),
-        isPublic: true,
+        isPublic,
       },
     });
 
-    return NextResponse.json({ pack: { ...parsed.data, id: rowId } });
+    const record: WorkshopPackApiRecord = {
+      id: rowId,
+      name: parsed.data.name.slice(0, 140),
+      version: parsed.data.version.slice(0, 32),
+      author,
+      description: parsed.data.description,
+      entries: parsed.data.entries,
+      ownerUserId: user.id,
+      isPublic,
+      isOwner: true,
+      isStarter: false,
+    };
+
+    return NextResponse.json({ pack: record });
   } catch (err) {
     if (err instanceof AuthRequiredError) return unauthorizedJson(err);
     return NextResponse.json(
@@ -143,7 +242,7 @@ export async function DELETE(request: Request) {
       tableId: TABLE_IDS.homebrewPacks,
       rowId,
     });
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, deletedPackId: rowId });
   } catch (err) {
     if (err instanceof AuthRequiredError) return unauthorizedJson(err);
     return NextResponse.json(

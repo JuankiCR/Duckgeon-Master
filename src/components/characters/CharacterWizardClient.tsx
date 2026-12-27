@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight, Sparkles } from "lucide-react";
 import {
   BUILTIN_BACKGROUNDS,
   BUILTIN_ITEMS,
+  BUILTIN_LANGUAGES,
   calculateArmorClass,
   countRolledAttributes,
   createInitialRollSession,
@@ -22,6 +23,7 @@ import {
   type AbilityRollSessionState,
   type AbilityScores,
   type CharacterSheet,
+  type LanguageDefinition,
 } from "@engine";
 import races from "@/data/srd/races.json";
 import classes from "@/data/srd/classes.json";
@@ -117,6 +119,24 @@ export function CharacterWizardClient() {
         .flatMap((pk) => pk.entries.filter((e) => e.kind === "background").map((e) => e.data.id))
     );
     return all.filter((bg) => builtinIds.has(bg.id) || allowedCustomIds.has(bg.id));
+  }, [activeCampaign, packs]);
+
+  const availableBonusLanguages = useMemo<LanguageDefinition[]>(() => {
+    const map = new Map<string, LanguageDefinition>();
+    for (const lang of BUILTIN_LANGUAGES) {
+      if (lang.type !== "secret") map.set(lang.name.toLowerCase(), lang);
+    }
+    const sourcePacks = activeCampaign
+      ? packs.filter((pk) => activeCampaign.enabledPackIds.includes(pk.id))
+      : packs;
+    for (const pk of sourcePacks) {
+      for (const entry of pk.entries) {
+        if (entry.kind === "language") {
+          map.set(entry.data.name.toLowerCase(), entry.data);
+        }
+      }
+    }
+    return Array.from(map.values());
   }, [activeCampaign, packs]);
 
   const selectedRace = races.find((r) => r.slug === raceSlug) ?? races[0]!;
@@ -264,7 +284,7 @@ export function CharacterWizardClient() {
 
             <div key={safeStep} className="dm-step-enter">
               {safeStep === 1 && <WizardStepIdentity name={name} onNameChange={setName} level={startingLevel} onLevelChange={setStartingLevel} avatarUrl={avatarUrl} onAvatarChange={setAvatarUrl} creationMode={creationMode} onModeChange={setCreationMode} campaigns={campaigns} selectedCampaignId={selectedCampaignId} onSelectCampaign={setSelectedCampaignId} onJoinedCampaign={(c) => { setCampaigns((prev) => [c, ...prev.filter((x) => x.id !== c.id)]); setSelectedCampaignId(c.id); }} races={races} selectedRaceSlug={raceSlug} onSelectRace={setRaceSlug} classes={classes} selectedClassSlug={classSlug} onSelectClass={(slug) => { setClassSlug(slug); setClassSkills([]); setCantrips([]); setLevel1Spells([]); }} />}
-              {safeStep === 2 && <WizardStepBackground backgrounds={availableBackgrounds} selectedBackgroundId={selectedBg.id} onSelectBackground={(id) => { setBackgroundId(id); setClassSkills([]); }} className={selectedClass.name} classSkillRule={classSkillRule} selectedClassSkills={classSkills} onToggleClassSkill={(s) => toggle(classSkills, setClassSkills, s, classSkillRule.count)} alignment={alignment} onSelectAlignment={setAlignment} defaultLanguages={defaultLangs} bonusLanguagesAllowed={bonusLangsAllowed} selectedBonusLanguages={bonusLangs} onToggleBonusLanguage={(l) => toggle(bonusLangs, setBonusLangs, l, bonusLangsAllowed)} />}
+              {safeStep === 2 && <WizardStepBackground backgrounds={availableBackgrounds} selectedBackgroundId={selectedBg.id} onSelectBackground={(id) => { setBackgroundId(id); setClassSkills([]); }} className={selectedClass.name} classSkillRule={classSkillRule} selectedClassSkills={classSkills} onToggleClassSkill={(s) => toggle(classSkills, setClassSkills, s, classSkillRule.count)} alignment={alignment} onSelectAlignment={setAlignment} defaultLanguages={defaultLangs} bonusLanguagesAllowed={bonusLangsAllowed} selectedBonusLanguages={bonusLangs} onToggleBonusLanguage={(l) => toggle(bonusLangs, setBonusLangs, l, bonusLangsAllowed)} bonusLanguageOptions={availableBonusLanguages} />}
               {safeStep === 3 && <WizardStepAbilities className={selectedClass.name} abilities={abilities} racialBonuses={racialBonuses} method={statMethod} rollSession={rollSession} onMethodChange={setStatMethod} onRollSessionChange={setRollSession} onChangeAbilities={setAbilities} />}
               {safeStep === 4 && <WizardStepGear background={selectedBg} selectedArmorId={armorId} onSelectArmor={setArmorId} shieldEquipped={effectiveShield} onToggleShield={() => setShieldEquipped((v) => !v)} selectedWeaponId={weaponId} onSelectWeapon={(nextId) => { setWeaponId(nextId); if (BUILTIN_ITEMS.find((i) => i.id === nextId)?.weaponSpec?.twoHanded) setShieldEquipped(false); }} effectiveAc={effectiveAc} />}
               {spellRules.isSpellcaster && safeStep === 5 && <WizardStepSpells className={selectedClass.name} spellRules={spellRules} selectedCantrips={cantrips} selectedLevel1={level1Spells} onToggleCantrip={(s) => toggle(cantrips, setCantrips, s, spellRules.cantripsKnown)} onToggleLevel1={(s) => toggle(level1Spells, setLevel1Spells, s, spellRules.level1Count)} />}

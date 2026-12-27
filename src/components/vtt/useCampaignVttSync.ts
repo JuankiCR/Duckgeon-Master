@@ -24,6 +24,7 @@ import type {
   Chest,
   CombatPhase,
   DialogueTree,
+  HomebrewPack,
   InitiativeParticipant,
   MemorialEntry,
   MortalityPolicy,
@@ -209,6 +210,7 @@ interface CampaignSnapshotResponse {
   timeline?: StoryTimelineEntry[];
   identities?: ActorIdentityRecord[];
   dialogues?: DialogueTree[];
+  enabledPacks?: HomebrewPack[];
   combatState: {
     inCombat: boolean;
     round: number;
@@ -268,12 +270,9 @@ export function useCampaignVttSync(campaignId: string | null, userId: string | n
         tokens: data.tokens,
       });
       useMapStore.getState().setMortalityPolicy(data.campaign.mortalityPolicy);
-      void useWorkshopStore
+      useWorkshopStore
         .getState()
-        .loadRemotePacks()
-        .then(() => {
-          useWorkshopStore.getState().syncCampaignPacks(data.campaign.enabledPackIds);
-        });
+        .syncCampaignPacks(data.campaign.enabledPackIds, data.enabledPacks);
       hydrateEconomy({
         sheets: data.characters,
         shops: data.shops ?? [],

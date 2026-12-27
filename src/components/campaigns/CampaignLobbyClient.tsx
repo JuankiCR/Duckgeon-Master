@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Channel } from "appwrite";
 import { ArrowLeft, BookOpen, Check, Clock, Copy, Crown, Play, Plus, UserMinus, Users } from "lucide-react";
-import type { CharacterSheet } from "@engine";
+import type { CharacterSheet, HomebrewPack } from "@engine";
 import { authFetch } from "@/infrastructure/appwrite/authFetch";
 import { getBrowserAppwrite } from "@/infrastructure/appwrite/client";
 import { CampaignRealtimeManager } from "@/infrastructure/appwrite/realtime";
@@ -28,6 +28,7 @@ interface LobbyPayload {
   viewerRole: "dm" | "player";
   members: LobbyMember[];
   characters: CharacterSheet[];
+  enabledPacks?: HomebrewPack[];
 }
 
 export function CampaignLobbyClient({ campaignId }: { campaignId: string }) {
@@ -43,6 +44,7 @@ export function CampaignLobbyClient({ campaignId }: { campaignId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<"code" | "link" | null>(null);
   const [assigningId, setAssigningId] = useState<string | null>(null);
+  const [homebrewWarnings, setHomebrewWarnings] = useState<string[]>([]);
 
   const loadLobby = useCallback(async () => {
     setError(null);
@@ -54,6 +56,9 @@ export function CampaignLobbyClient({ campaignId }: { campaignId: string }) {
       const campJson = (await campRes.json()) as LobbyPayload & { error?: string };
       if (!campRes.ok) throw new Error(campJson.error || "No se pudo cargar el lobby.");
       setData(campJson);
+      useWorkshopStore
+        .getState()
+        .syncCampaignPacks(campJson.campaign.enabledPackIds, campJson.enabledPacks);
       if (charsRes.ok) {
         const charsJson = (await charsRes.json()) as { sheets?: CharacterSheet[] };
         setMyCharacters(charsJson.sheets ?? []);
@@ -110,8 +115,9 @@ export function CampaignLobbyClient({ campaignId }: { campaignId: string }) {
     setError(null);
     try {
       const res = await authFetch("/api/characters", { method: "PATCH", body: JSON.stringify({ characterId, campaignId }) });
-      const json = (await res.json()) as { error?: string };
+      const json = (await res.json()) as { error?: string; homebrewWarnings?: string[] };
       if (!res.ok) throw new Error(json.error || "No se pudo asignar el personaje.");
+      setHomebrewWarnings(json.homebrewWarnings ?? []);
       await loadLobby();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error asignando personaje.");
@@ -200,6 +206,28 @@ export function CampaignLobbyClient({ campaignId }: { campaignId: string }) {
             </div>
 
             {error && <p className="dm-error-shake rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-xs text-rose-200">{error}</p>}
+
+            {homebrewWarnings.length > 0 && (
+              <div className="space-y-1 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-100">
+                <p className="font-semibold text-amber-300">Compatibilidad Homebrew</p>
+                <ul className="list-disc space-y-0.5 pl-4 text-amber-100/90">
+                  {homebrewWarnings.map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {data.enabledPacks && data.enabledPacks.length > 0 && (
+              <section className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-4 py-3 text-xs">
+                <span className="font-semibold text-emerald-300">Packs Homebrew activos en esta campaña:</span>
+                {data.enabledPacks.map((pk) => (
+                  <span key={pk.id} className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] text-emerald-100">
+                    {pk.name} ({pk.entries.length})
+                  </span>
+                ))}
+              </section>
+            )}
 
             {isDm && (
               <section className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-5">

@@ -1,11 +1,15 @@
 import type { TablesDB } from "node-appwrite";
 import {
   applyHomebrewPackToRegistries,
+  createDefaultBackgroundRegistry,
   createDefaultEngineRegistries,
   createDefaultItemRegistry,
   createDefaultLanguageRegistry,
   createStarterCrimsonCryptPack,
   HomebrewPackSchema,
+  type BackgroundRegistry,
+  type CharacterSheet,
+  type HomebrewPack,
   type ItemRegistry,
   type LanguageRegistry,
 } from "@engine";
@@ -13,6 +17,14 @@ import { TABLE_IDS } from "@/infrastructure/appwrite/schema";
 import { safeJsonParse } from "@/server/campaigns/serializers";
 
 type EngineRegistries = ReturnType<typeof createDefaultEngineRegistries>;
+
+export interface CampaignHomebrewRegistries {
+  items: ItemRegistry;
+  engine: EngineRegistries;
+  languages: LanguageRegistry;
+  backgrounds: BackgroundRegistry;
+  loadedPacks: HomebrewPack[];
+}
 
 interface HomebrewPackRow {
   $id: string;
@@ -35,17 +47,15 @@ export async function loadCampaignHomebrewRegistries(params: {
   tablesDB: TablesDB;
   databaseId: string;
   enabledPackIds: readonly string[];
-}): Promise<{
-  items: ItemRegistry;
-  engine: EngineRegistries;
-  languages: LanguageRegistry;
-}> {
+}): Promise<CampaignHomebrewRegistries> {
   const items = createDefaultItemRegistry();
   const engine = createDefaultEngineRegistries();
   const languages = createDefaultLanguageRegistry();
+  const backgrounds = createDefaultBackgroundRegistry();
+  const loadedPacks: HomebrewPack[] = [];
 
   if (params.enabledPackIds.length === 0) {
-    return { items, engine, languages };
+    return { items, engine, languages, backgrounds, loadedPacks };
   }
 
   const uniqueIds = Array.from(new Set(params.enabledPackIds.filter(Boolean)));
@@ -54,7 +64,8 @@ export async function loadCampaignHomebrewRegistries(params: {
 
   for (const id of uniqueIds) {
     if (id === starter.id || id === toPackRowId(starter.id)) {
-      applyHomebrewPackToRegistries(starter, { items, engine, languages });
+      applyHomebrewPackToRegistries(starter, { items, engine, languages, backgrounds });
+      loadedPacks.push(starter);
     } else {
       remainingIds.push(id);
     }
@@ -84,10 +95,63 @@ export async function loadCampaignHomebrewRegistries(params: {
         entries,
       });
       if (parsed.success) {
-        applyHomebrewPackToRegistries(parsed.data, { items, engine, languages });
+        applyHomebrewPackToRegistries(parsed.data, { items, engine, languages, backgrounds });
+        loadedPacks.push(parsed.data);
       }
     }
   }
 
-  return { items, engine, languages };
+  return { items, engine, languages, backgrounds, loadedPacks };
+}
+
+function normalizeToken(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+}
+
+export function checkCharacterCampaignHomebrewCompatibility(
+  sheet: CharacterSheet,
+  registries: Pick<CampaignHomebrewRegistries, "items" | "engine" | "languages" | "backgrounds">
+): string[] {
+  const warnings = new Set<string>();
+
+  if (sheet.backgroundId && !registries.backgrounds.has(sheet.backgroundId)) {
+    warnings.add(
+      `El trasfondo "${sheet.background || sheet.backgroundId}" no está habilitado en los packs de esta campaña.`
+    );
+  }
+
+  for (const inst of sheet.inventory) {
+    if (!registries.items.has(inst.definitionId)) {
+      warnings.add(
+        `El objeto "${inst.customName || inst.definitionId}" no existe en los packs habilitados de esta campaña.`
+      );
+    }
+  }
+
+  const knownLangKeys = new Set<string>();
+  for (const lang of registries.languages.list()) {
+    knownLangKeys.add(normalizeToken(lang.id));
+    knownLangKeys.add(normalizeToken(lang.name));
+  }
+  for (const langName of sheet.knownLanguages) {
+    if (!knownLangKeys.has(normalizeToken(langName))) {
+      warnings.add(
+        `El idioma "${langName}" no está habilitado en los packs de esta campaña (no se cifrará con Polyglot).`
+      );
+    }
+  }
+
+  for (const effectId of sheet.activeEffectIds) {
+    if (!registries.engine.statusEffects.has(effectId)) {
+      warnings.add(
+        `El estado "${effectId}" no está habilitado en los packs de esta campaña.`
+      );
+    }
+  }
+
+  return Array.from(warnings);
 }

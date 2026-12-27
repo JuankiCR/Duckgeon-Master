@@ -160,6 +160,13 @@ export async function GET(
       .map((r) => safeJsonParse<DialogueTree | null>((r as unknown as { nodesJson: string }).nodesJson, null))
       .filter((x): x is DialogueTree => Boolean(x));
 
+    const { languages: campaignLanguages, loadedPacks } =
+      await loadCampaignHomebrewRegistries({
+        tablesDB,
+        databaseId,
+        enabledPackIds: campaign.enabledPackIds,
+      });
+
     let dialogues: DialogueTree[] = rawDialogues;
     if (!isDm && rawDialogues.length > 0) {
       const myLangs = Array.from(
@@ -169,11 +176,6 @@ export async function GET(
             .flatMap((c) => c.knownLanguages)
         )
       );
-      const { languages } = await loadCampaignHomebrewRegistries({
-        tablesDB,
-        databaseId,
-        enabledPackIds: campaign.enabledPackIds,
-      });
       dialogues = rawDialogues.map((tree) => {
         const projectedNodes: DialogueTree["nodes"] = {};
         for (const [nodeId, node] of Object.entries(tree.nodes)) {
@@ -183,7 +185,7 @@ export async function GET(
               language: node.language,
               recipientRole: "player",
               recipientKnownLanguages: myLangs.length > 0 ? myLangs : ["Común"],
-              registry: languages,
+              registry: campaignLanguages,
             });
             projectedNodes[nodeId] = {
               ...node,
@@ -241,6 +243,7 @@ export async function GET(
       timeline,
       identities,
       dialogues,
+      enabledPacks: loadedPacks,
       combatState: {
         inCombat: Boolean(combatRow?.inCombat),
         round: combatRow?.round ?? 1,

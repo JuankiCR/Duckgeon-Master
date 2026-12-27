@@ -14,7 +14,16 @@ import {
   requireAuthUser,
   unauthorizedJson,
 } from "@/server/auth/requireAuth";
-import type { CharacterRow } from "@/server/campaigns/serializers";
+import {
+  decodeTokenEffectsWithConcentration,
+  deserializeCampaign,
+  encodeTokenEffectsWithConcentration,
+  safeJsonParse,
+  type CampaignRow,
+  type CharacterRow,
+  type TokenPublicRow,
+} from "@/server/campaigns/serializers";
+import { loadCampaignHomebrewRegistries } from "@/server/workshop/loadCampaignHomebrew";
 
 const itemReg = createDefaultItemRegistry();
 const engineReg = createDefaultEngineRegistries();
@@ -87,10 +96,49 @@ export async function PATCH(
       },
     });
 
-    // Sincronizar token vinculado si existe en la mesa VTT
+    // Sincronizar token vinculado si existe en la mesa VTT (preservando concentración y luz)
     const tokenId = `tok-${characterId}`.slice(0, 36);
-    const derived = deriveEffectiveCharacterStats(updated, itemReg, engineReg, { lighting: "bright" }, bgReg);
+    let regs = { items: itemReg, engine: engineReg, backgrounds: bgReg };
+    if (updated.campaignId) {
+      try {
+        const campRow = (await tablesDB.getRow({
+          databaseId,
+          tableId: TABLE_IDS.campaigns,
+          rowId: updated.campaignId,
+        })) as unknown as CampaignRow;
+        const camp = deserializeCampaign(campRow, user.id);
+        regs = await loadCampaignHomebrewRegistries({
+          tablesDB,
+          databaseId,
+          enabledPackIds: camp.enabledPackIds,
+        });
+      } catch {
+        // Fallback a registros base
+      }
+    }
+    const derived = deriveEffectiveCharacterStats(
+      updated,
+      regs.items,
+      regs.engine,
+      { lighting: "bright" },
+      regs.backgrounds
+    );
     try {
+      const existingTok = (await tablesDB.getRow({
+        databaseId,
+        tableId: TABLE_IDS.tokensPublic,
+        rowId: tokenId,
+      })) as unknown as TokenPublicRow;
+      const decoded = decodeTokenEffectsWithConcentration(
+        safeJsonParse<string[]>(existingTok.activeEffectIdsJson, [])
+      );
+      const nextEffectsJson = JSON.stringify(
+        encodeTokenEffectsWithConcentration(
+          updated.activeEffectIds,
+          decoded.concentratingOn,
+          derived.evaluatedModifiers.lightRadiusFeet || decoded.lightRadiusFeet
+        )
+      );
       await tablesDB.updateRow({
         databaseId,
         tableId: TABLE_IDS.tokensPublic,
@@ -101,7 +149,7 @@ export async function PATCH(
           currentHp: updated.currentHp,
           maxHp: updated.maxHp,
           armorClass: derived.effectiveAc,
-          activeEffectIdsJson: JSON.stringify(updated.activeEffectIds),
+          activeEffectIdsJson: nextEffectsJson,
           mortalityState: updated.mortalityState,
         },
       });
