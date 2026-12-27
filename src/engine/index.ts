@@ -23,6 +23,7 @@ export * from "./character/backgrounds";
 export * from "./character/alignments";
 export * from "./character/skills";
 export * from "./combat/turnEconomy";
+export * from "./combat/triggers";
 export * from "./combat/initiative";
 export * from "./combat/resolution";
 export * from "./combat/memorial";

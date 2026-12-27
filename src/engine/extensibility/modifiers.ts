@@ -58,6 +58,38 @@ export const ObscurementLevelSchema = z.enum([
 ]);
 export type ObscurementLevel = z.infer<typeof ObscurementLevelSchema>;
 
+export const AbilityShortSchema = z.enum([
+  "str",
+  "dex",
+  "con",
+  "int",
+  "wis",
+  "cha",
+]);
+export type AbilityShort = z.infer<typeof AbilityShortSchema>;
+
+export const EffectTriggerEventSchema = z.enum([
+  "on_turn_start",
+  "on_turn_end",
+  "on_concentration_start",
+  "on_cast_spell",
+]);
+export type EffectTriggerEvent = z.infer<typeof EffectTriggerEventSchema>;
+
+export const EffectTriggerSchema = z.object({
+  id: z.string().min(1),
+  event: EffectTriggerEventSchema,
+  saveAbility: AbilityShortSchema.optional(),
+  saveDc: z.number().int().min(1).max(30).optional(),
+  damageFormula: z.string().min(1).optional(),
+  damageType: z.string().min(1).optional(),
+  applyAttackDisadvantageThisTurn: z.boolean().optional(),
+  endEffectOnSaveSuccess: z.boolean().optional(),
+  suppressOnSaveSuccess: z.boolean().optional(),
+  note: z.string().optional(),
+});
+export type EffectTrigger = z.infer<typeof EffectTriggerSchema>;
+
 export const ModifierEffectSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("stat_bonus"),
@@ -107,6 +139,13 @@ export const ModifierEffectSchema = z.discriminatedUnion("kind", [
     dimRadiusFeet: z.number().int().min(0).default(0),
     reason: z.string().optional(),
   }),
+  z.object({
+    kind: z.literal("save_bonus"),
+    value: z.number().int(),
+    ability: AbilityShortSchema.optional(),
+    againstCondition: z.string().min(1).optional(),
+    reason: z.string().optional(),
+  }),
 ]);
 export type ModifierEffect = z.infer<typeof ModifierEffectSchema>;
 
@@ -130,6 +169,7 @@ export const StatusEffectDefinitionSchema = z.object({
   icon: z.string().default("sparkles"),
   stackable: z.boolean().default(false),
   modifiers: z.array(ModifierEffectSchema).default([]),
+  triggers: z.array(EffectTriggerSchema).optional(),
 });
 export type StatusEffectDefinition = z.infer<typeof StatusEffectDefinitionSchema>;
 
@@ -411,6 +451,13 @@ export interface RollScopeSummary {
   netMode: "advantage" | "disadvantage" | "normal";
 }
 
+export interface ConditionalSaveBonus {
+  value: number;
+  ability?: AbilityShort;
+  againstCondition?: string;
+  reason: string;
+}
+
 export interface EvaluatedModifiers {
   statBonuses: Record<StatTarget, number>;
   speedMultiplier: number;
@@ -420,6 +467,35 @@ export interface EvaluatedModifiers {
   vulnerabilities: string[];
   brightLightRadiusFeet: number;
   lightRadiusFeet: number;
+  saveBonuses: ConditionalSaveBonus[];
+}
+
+function normalizeConditionKey(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+}
+
+export function getSaveBonusForCheck(
+  evaluated: EvaluatedModifiers,
+  context: { ability?: AbilityShort; conditionId?: string }
+): number {
+  let total = evaluated.statBonuses.save;
+  const condKey = context.conditionId
+    ? normalizeConditionKey(context.conditionId)
+    : null;
+  for (const bonus of evaluated.saveBonuses) {
+    if (bonus.ability && bonus.ability !== context.ability) continue;
+    if (bonus.againstCondition) {
+      if (!condKey || normalizeConditionKey(bonus.againstCondition) !== condKey) {
+        continue;
+      }
+    }
+    total += bonus.value;
+  }
+  return total;
 }
 
 function createEmptyRollSummary(): RollScopeSummary {
@@ -465,10 +541,11 @@ export function evaluateModifiers(
   const resistances = new Set<string>();
   const immunities = new Set<string>();
   const vulnerabilities = new Set<string>();
+  const saveBonuses: ConditionalSaveBonus[] = [];
   let brightLightRadiusFeet = 0;
   let lightRadiusFeet = 0;
 
-  for (const { modifier } of allModifiers) {
+  for (const { effectName, modifier } of allModifiers) {
     switch (modifier.kind) {
       case "stat_bonus":
         statBonuses[modifier.target] += modifier.value;
@@ -501,6 +578,15 @@ export function evaluateModifiers(
         );
         break;
       }
+      case "save_bonus": {
+        saveBonuses.push({
+          value: modifier.value,
+          ability: modifier.ability,
+          againstCondition: modifier.againstCondition,
+          reason: modifier.reason ?? effectName,
+        });
+        break;
+      }
       case "vision_sense":
       case "vision_cap":
       case "obscurement":
@@ -528,5 +614,6 @@ export function evaluateModifiers(
     vulnerabilities: Array.from(vulnerabilities),
     brightLightRadiusFeet,
     lightRadiusFeet,
+    saveBonuses,
   };
 }

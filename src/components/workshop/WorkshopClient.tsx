@@ -22,9 +22,11 @@ const KIND_LABELS: Record<HomebrewEntry["kind"], { label: string; badge: string 
 function summarizeEntry(entry: HomebrewEntry): string {
   switch (entry.kind) {
     case "item":
-      return `${entry.data.baseCostCopper} pc · ${entry.data.passiveModifiers.length} mod. pasivos · ${entry.data.useActions.length} acciones${entry.data.requiresAttunement ? " · Sintonización" : ""}`;
-    case "status_effect":
-      return `${entry.data.category} · ${entry.data.modifiers.length} modificadores`;
+      return `${entry.data.rarity.replace("_", " ")} · ${entry.data.baseCostCopper} pc · ${entry.data.passiveModifiers.length} mod. pasivos · ${entry.data.useActions.length} acciones${entry.data.requiresAttunement ? " · Sintonización" : ""}`;
+    case "status_effect": {
+      const triggerCount = entry.data.triggers?.length ?? 0;
+      return `${entry.data.category} · ${entry.data.modifiers.length} mod.${triggerCount > 0 ? ` · ${triggerCount} regla(s)` : ""}`;
+    }
     case "weather":
       return `Mov. x${entry.data.movementCostMultiplier}${entry.data.visionCapFeet !== undefined ? ` · Visión máx. ${entry.data.visionCapFeet} pies` : ""}`;
     case "language":

@@ -2,8 +2,36 @@
 
 import { useEffect, useState } from "react";
 import { Plus, Save, X } from "lucide-react";
-import { RUNIC_ALPHABETS, type EquipSlot, type HomebrewEntry, type ItemCategory } from "@engine";
+import {
+  BUILTIN_LANGUAGES,
+  RUNIC_ALPHABETS,
+  type EffectTrigger,
+  type EquipSlot,
+  type HomebrewEntry,
+  type ItemCategory,
+  type ItemDefinition,
+  type StatusEffectDefinition,
+} from "@engine";
 import { buildWorkshopEntry } from "./buildWorkshopEntry";
+import {
+  ItemExtraModifiersEditor,
+  StatusTriggersEditor,
+  type ItemExtraModifierDraft,
+} from "./WorkshopRulesBuilder";
+
+const LANGUAGE_TYPE_HINTS: Record<"standard" | "exotic" | "secret", string> = {
+  standard: "Estándar: idioma común disponible para la mayoría de razas y trasfondos.",
+  exotic: "Exótico: idioma poco frecuente (ej. Dracónico, Infernal, Celestial); suele requerir afinidad o trasfondo.",
+  secret: "Secreto: jerga o código cerrado (ej. Gremial, Druídico). En campañas, solo lo ven quienes tengan acceso o el DM lo asigne.",
+};
+
+const RARITY_LABELS: ReadonlyArray<{ id: ItemDefinition["rarity"]; label: string }> = [
+  { id: "comun", label: "Común" },
+  { id: "poco_comun", label: "Poco común" },
+  { id: "raro", label: "Raro" },
+  { id: "muy_raro", label: "Muy raro" },
+  { id: "legendario", label: "Legendario" },
+];
 
 type EntryTab = HomebrewEntry["kind"];
 
@@ -32,6 +60,7 @@ export function WorkshopEntryForm(props: {
   const [description, setDescription] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [itemCategory, setItemCategory] = useState<ItemCategory>("magic_item");
+  const [itemRarity, setItemRarity] = useState<ItemDefinition["rarity"]>("poco_comun");
   const [itemCostCopper, setItemCostCopper] = useState(5000);
   const [itemHeal, setItemHeal] = useState("");
   const [itemAcBonus, setItemAcBonus] = useState(0);
@@ -39,6 +68,10 @@ export function WorkshopEntryForm(props: {
   const [itemRequiresAttunement, setItemRequiresAttunement] = useState(false);
   const [itemDarkvisionFeet, setItemDarkvisionFeet] = useState("");
   const [itemBrightLightFeet, setItemBrightLightFeet] = useState("");
+  const [itemDimLightFeet, setItemDimLightFeet] = useState("");
+  const [itemExtraModifiers, setItemExtraModifiers] = useState<ItemExtraModifierDraft[]>([]);
+  const [effectCategory, setEffectCategory] = useState<StatusEffectDefinition["category"]>("debuff");
+  const [effectTriggers, setEffectTriggers] = useState<EffectTrigger[]>([]);
   const [visionCap, setVisionCap] = useState("");
   const [darkvisionFeet, setDarkvisionFeet] = useState("");
   const [effectAcBonus, setEffectAcBonus] = useState(0);
@@ -64,6 +97,7 @@ export function WorkshopEntryForm(props: {
 
     if (entry.kind === "item") {
       setItemCategory(entry.data.category);
+      setItemRarity(entry.data.rarity);
       setItemCostCopper(entry.data.baseCostCopper);
       setItemEquipSlot(entry.data.equipSlot);
       setItemRequiresAttunement(entry.data.requiresAttunement);
@@ -81,7 +115,26 @@ export function WorkshopEntryForm(props: {
       setItemBrightLightFeet(
         lightMod && "brightRadiusFeet" in lightMod ? String(lightMod.brightRadiusFeet) : ""
       );
+      setItemDimLightFeet(
+        lightMod && "dimRadiusFeet" in lightMod ? String(lightMod.dimRadiusFeet) : ""
+      );
+      const extras: ItemExtraModifierDraft[] = [];
+      for (const m of entry.data.passiveModifiers) {
+        if (m.kind === "save_bonus") {
+          extras.push({
+            kind: "save_bonus",
+            value: m.value,
+            ...(m.ability ? { ability: m.ability } : {}),
+            ...(m.againstCondition ? { againstCondition: m.againstCondition } : {}),
+          });
+        } else if (m.kind === "damage_trait" && (m.mode === "resistance" || m.mode === "immunity")) {
+          extras.push({ kind: "damage_trait", mode: m.mode, damageType: m.damageType });
+        }
+      }
+      setItemExtraModifiers(extras);
     } else if (entry.kind === "status_effect") {
+      setEffectCategory(entry.data.category);
+      setEffectTriggers(entry.data.triggers ? [...entry.data.triggers] : []);
       const cap = entry.data.modifiers.find((m) => m.kind === "vision_cap");
       setVisionCap(cap && "maxRangeFeet" in cap ? String(cap.maxRangeFeet) : "");
       const dv = entry.data.modifiers.find(
@@ -121,8 +174,9 @@ export function WorkshopEntryForm(props: {
     if (!cleanName) return setFeedback("Escribe un nombre.");
     setSaving(true);
     const built = buildWorkshopEntry({
-      tab, name: cleanName, description, itemCategory, itemCostCopper, itemHeal, itemAcBonus,
+      tab, name: cleanName, description, itemCategory, itemRarity, itemCostCopper, itemHeal, itemAcBonus,
       itemEquipSlot, itemRequiresAttunement, itemDarkvisionFeet, itemBrightLightFeet,
+      itemDimLightFeet, itemExtraModifiers, effectCategory, effectTriggers,
       visionCap, darkvisionFeet, effectAcBonus, attackDisadv, weatherCap, weatherMoveMult,
       langType, langScript, bgTagline, bgSkills, bgFeatureName, bgFeatureDesc, bgGold, bgBonusLangs,
     });
@@ -131,6 +185,8 @@ export function WorkshopEntryForm(props: {
     if (!res.ok) return setFeedback(`Error: ${res.error}`);
     setName("");
     setDescription("");
+    setItemExtraModifiers([]);
+    setEffectTriggers([]);
     setFeedback(
       props.editingEntry
         ? `Actualizado "${cleanName}".`
@@ -195,6 +251,12 @@ export function WorkshopEntryForm(props: {
               </select>
             </label>
             <label className="flex flex-col gap-1 text-xs text-slate-300">
+              Rareza
+              <select value={itemRarity} onChange={(e) => setItemRarity(e.target.value as ItemDefinition["rarity"])} className={INPUT_CLS}>
+                {RARITY_LABELS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-slate-300">
               Coste (pc)
               <input type="number" value={itemCostCopper} onChange={(e) => setItemCostCopper(Number(e.target.value))} className={INPUT_CLS} />
             </label>
@@ -212,8 +274,9 @@ export function WorkshopEntryForm(props: {
                 <option value="none">Ninguna (auto)</option>
                 <option value="amulet">Amuleto / Reliquia</option>
                 <option value="head">Cabeza</option>
-                <option value="ring">Anillo</option>
+                <option value="ring_1">Anillo (cualquier ranura)</option>
                 <option value="cloak">Capa</option>
+                <option value="boots">Botas</option>
                 <option value="main_hand">Mano principal</option>
                 <option value="off_hand">Mano secundaria</option>
                 <option value="armor">Armadura</option>
@@ -227,15 +290,29 @@ export function WorkshopEntryForm(props: {
               Luz brillante (pies)
               <input type="number" min={0} value={itemBrightLightFeet} onChange={(e) => setItemBrightLightFeet(e.target.value)} placeholder="Ej. 30" className={INPUT_CLS} />
             </label>
-            <label className="flex items-center gap-2 pt-5 text-xs text-slate-200">
+            <label className="flex flex-col gap-1 text-xs text-slate-300">
+              Penumbra adicional (pies)
+              <input type="number" min={0} value={itemDimLightFeet} onChange={(e) => setItemDimLightFeet(e.target.value)} placeholder="Ej. 30" className={INPUT_CLS} />
+            </label>
+            <label className="flex items-center gap-2 pt-2 text-xs text-slate-200 sm:col-span-2">
               <input type="checkbox" checked={itemRequiresAttunement} onChange={(e) => setItemRequiresAttunement(e.target.checked)} className="accent-purple-500" />
               Requiere sintonización (Attunement)
             </label>
+            <ItemExtraModifiersEditor modifiers={itemExtraModifiers} onChange={setItemExtraModifiers} />
           </>
         )}
 
         {tab === "status_effect" && (
           <>
+            <label className="flex flex-col gap-1 text-xs text-slate-300">
+              Categoría
+              <select value={effectCategory} onChange={(e) => setEffectCategory(e.target.value as StatusEffectDefinition["category"])} className={INPUT_CLS}>
+                <option value="debuff">Maldición / Debuff</option>
+                <option value="buff">Bendición / Buff</option>
+                <option value="condition">Condición</option>
+                <option value="spell">Efecto de conjuro</option>
+              </select>
+            </label>
             <label className="flex flex-col gap-1 text-xs text-slate-300">
               Límite visión (pies)
               <input type="number" value={visionCap} onChange={(e) => setVisionCap(e.target.value)} placeholder="Ej. 10" className={INPUT_CLS} />
@@ -248,10 +325,11 @@ export function WorkshopEntryForm(props: {
               Modificador de CA
               <input type="number" value={effectAcBonus} onChange={(e) => setEffectAcBonus(Number(e.target.value))} className={INPUT_CLS} />
             </label>
-            <label className="flex items-center gap-2 pt-5 text-xs text-slate-200">
+            <label className="flex items-center gap-2 text-xs text-slate-200 sm:col-span-2">
               <input type="checkbox" checked={attackDisadv} onChange={(e) => setAttackDisadv(e.target.checked)} className="accent-amber-500" />
-              Desventaja en ataques
+              Desventaja permanente en ataques (déjalo desmarcado si solo aplica al fallar una salvación de turno)
             </label>
+            <StatusTriggersEditor triggers={effectTriggers} onChange={setEffectTriggers} />
           </>
         )}
 
@@ -270,22 +348,41 @@ export function WorkshopEntryForm(props: {
 
         {tab === "language" && (
           <>
-            <label className="flex flex-col gap-1 text-xs text-slate-300">
-              Tipo de idioma
-              <select value={langType} onChange={(e) => setLangType(e.target.value as "standard" | "exotic" | "secret")} className={INPUT_CLS}>
-                <option value="standard">Estándar</option>
-                <option value="exotic">Exótico</option>
-                <option value="secret">Secreto</option>
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-xs text-slate-300">
-              Alfabeto rúnico
-              <select value={langScript} onChange={(e) => setLangScript(e.target.value)} className={INPUT_CLS}>
-                {Object.keys(RUNIC_ALPHABETS).map((script) => (
-                  <option key={script} value={script}>{script}</option>
-                ))}
-              </select>
-            </label>
+            <div className="space-y-1.5">
+              <label className="flex flex-col gap-1 text-xs text-slate-300">
+                Tipo de idioma
+                <select value={langType} onChange={(e) => setLangType(e.target.value as "standard" | "exotic" | "secret")} className={INPUT_CLS}>
+                  <option value="standard">Estándar</option>
+                  <option value="exotic">Exótico</option>
+                  <option value="secret">Secreto</option>
+                </select>
+              </label>
+              <p className="rounded border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 text-[11px] text-slate-400">
+                {LANGUAGE_TYPE_HINTS[langType]}
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <label className="flex flex-col gap-1 text-xs text-slate-300">
+                Alfabeto rúnico
+                <select value={langScript} onChange={(e) => setLangScript(e.target.value)} className={INPUT_CLS}>
+                  {Object.keys(RUNIC_ALPHABETS).map((script) => (
+                    <option key={script} value={script}>{script}</option>
+                  ))}
+                </select>
+              </label>
+              <div className="rounded border border-purple-500/25 bg-purple-500/5 px-2.5 py-1.5 text-[11px] text-slate-300">
+                <p className="font-serif tracking-widest text-purple-200">
+                  {(RUNIC_ALPHABETS[langScript] ?? []).slice(0, 10).join(" ")}
+                </p>
+                <p className="mt-1 text-[10px] text-slate-400">
+                  En Polyglot 2.0, quien conozca otro idioma con este alfabeto reconoce las runas pero no traduce el significado.
+                  {" "}Idiomas que usan <strong>{langScript}</strong>:{" "}
+                  {BUILTIN_LANGUAGES.filter((l) => l.script === langScript)
+                    .map((l) => l.name)
+                    .join(", ") || "Ninguno built-in (propio)"}.
+                </p>
+              </div>
+            </div>
           </>
         )}
 

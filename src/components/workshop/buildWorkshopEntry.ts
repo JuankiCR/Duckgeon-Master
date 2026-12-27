@@ -1,10 +1,20 @@
-import { RUNIC_ALPHABETS, type EquipSlot, type HomebrewEntry, type ItemCategory } from "@engine";
+import {
+  RUNIC_ALPHABETS,
+  type EffectTrigger,
+  type EquipSlot,
+  type HomebrewEntry,
+  type ItemCategory,
+  type ItemDefinition,
+  type StatusEffectDefinition,
+} from "@engine";
+import type { ItemExtraModifierDraft } from "./WorkshopRulesBuilder";
 
 export type WorkshopEntryDraft = {
   tab: HomebrewEntry["kind"];
   name: string;
   description: string;
   itemCategory: ItemCategory;
+  itemRarity?: ItemDefinition["rarity"];
   itemCostCopper: number;
   itemHeal: string;
   itemAcBonus: number;
@@ -12,6 +22,10 @@ export type WorkshopEntryDraft = {
   itemRequiresAttunement?: boolean;
   itemDarkvisionFeet?: string;
   itemBrightLightFeet?: string;
+  itemDimLightFeet?: string;
+  itemExtraModifiers?: readonly ItemExtraModifierDraft[];
+  effectCategory?: StatusEffectDefinition["category"];
+  effectTriggers?: readonly EffectTrigger[];
   visionCap: string;
   darkvisionFeet: string;
   effectAcBonus: number;
@@ -58,12 +72,34 @@ export function buildWorkshopEntry(s: WorkshopEntryDraft): HomebrewEntry {
     }
     if (s.itemBrightLightFeet && Number(s.itemBrightLightFeet) > 0) {
       const bright = Math.floor(Number(s.itemBrightLightFeet));
+      const dim =
+        s.itemDimLightFeet !== undefined && s.itemDimLightFeet.trim() !== ""
+          ? Math.max(0, Math.floor(Number(s.itemDimLightFeet)))
+          : bright;
       passiveModifiers.push({
         kind: "light_source",
         brightRadiusFeet: bright,
-        dimRadiusFeet: bright,
+        dimRadiusFeet: dim,
         reason: s.name,
       });
+    }
+    for (const extra of s.itemExtraModifiers ?? []) {
+      if (extra.kind === "save_bonus") {
+        passiveModifiers.push({
+          kind: "save_bonus",
+          value: extra.value,
+          ...(extra.ability ? { ability: extra.ability } : {}),
+          ...(extra.againstCondition ? { againstCondition: extra.againstCondition } : {}),
+          reason: s.name,
+        });
+      } else {
+        passiveModifiers.push({
+          kind: "damage_trait",
+          mode: extra.mode,
+          damageType: extra.damageType,
+          reason: s.name,
+        });
+      }
     }
     const chosenSlot: EquipSlot =
       s.itemEquipSlot && s.itemEquipSlot !== "none"
@@ -78,7 +114,7 @@ export function buildWorkshopEntry(s: WorkshopEntryDraft): HomebrewEntry {
         id,
         name: s.name,
         category: s.itemCategory,
-        rarity: s.itemCategory === "magic_item" ? "poco_comun" : "comun",
+        rarity: s.itemRarity ?? (s.itemCategory === "magic_item" ? "poco_comun" : "comun"),
         baseCostCopper: Math.max(0, Math.floor(s.itemCostCopper)),
         weightLbs: 1,
         equipSlot: chosenSlot,
@@ -121,11 +157,12 @@ export function buildWorkshopEntry(s: WorkshopEntryDraft): HomebrewEntry {
       data: {
         id,
         name: s.name,
-        category: "debuff",
+        category: s.effectCategory ?? "debuff",
         description: desc || "Estado personalizado del Taller.",
         icon: "sparkles",
         stackable: false,
         modifiers,
+        triggers: [...(s.effectTriggers ?? [])],
       },
     };
   }

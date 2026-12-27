@@ -17,6 +17,7 @@ export const TurnEconomySchema = z.object({
   movementMaxFeet: z.number().min(0).default(30),
   isDodging: z.boolean().default(false),
   isDisengaging: z.boolean().default(false),
+  attackDisadvantageThisTurn: z.boolean().optional(),
 });
 export type TurnEconomy = z.infer<typeof TurnEconomySchema>;
 
@@ -36,6 +37,7 @@ export function createTurnEconomy(
     movementMaxFeet: Math.max(0, speedFeet),
     isDodging: false,
     isDisengaging: false,
+    attackDisadvantageThisTurn: false,
   };
 }
 

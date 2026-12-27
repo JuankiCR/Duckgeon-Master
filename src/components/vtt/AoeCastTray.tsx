@@ -4,16 +4,20 @@ import { useEffect, useMemo, useState } from "react";
 import { Flame, X } from "lucide-react";
 import {
   cellKey,
+  deriveEffectiveCharacterStats,
   getAbilityModifier,
+  getSaveBonusForCheck,
   resolveAoeEffect,
   type AbilityKey,
   type CharacterSheet,
   type Chest,
   type MemorialEntry,
 } from "@engine";
-import { useEconomyStore } from "@/store/economyStore";
+import { SHARED_ITEM_REGISTRY, useEconomyStore } from "@/store/economyStore";
 import { useMapStore } from "@/store/mapStore";
 import { useSessionHudStore } from "@/store/sessionHudStore";
+import { SHARED_BACKGROUND_REGISTRY } from "@/store/workshopStore";
+import { VTT_ENGINE_REGISTRIES } from "./useBattlemapDerivedState";
 import type { VttSyncAction } from "./useCampaignVttSync";
 
 const DAMAGE_TYPES = [
@@ -115,10 +119,24 @@ export function AoeCastTray({ onSyncAction }: AoeCastTrayProps) {
         const sheet = sheets.find(
           (s) => s.id === t.id || `tok-${s.id}`.slice(0, 36) === t.id
         );
+        const scene = useMapStore.getState().scenes.find((s) => s.id === activeSceneId);
+        const derived =
+          sheet && scene
+            ? deriveEffectiveCharacterStats(
+                sheet,
+                SHARED_ITEM_REGISTRY,
+                VTT_ENGINE_REGISTRIES,
+                { lighting: scene.lighting, weather: VTT_ENGINE_REGISTRIES.weathers.get(scene.weatherId) },
+                SHARED_BACKGROUND_REGISTRY
+              )
+            : undefined;
+        const extraSave = derived
+          ? getSaveBonusForCheck(derived.evaluatedModifiers, { ability: saveAbility })
+          : 0;
         return {
           id: t.id,
           name: t.name,
-          saveBonus: sheet ? getAbilityModifier(sheet.abilities[saveAbility]) : 0,
+          saveBonus: (sheet ? getAbilityModifier(sheet.abilities[saveAbility]) : 0) + extraSave,
           currentHp: t.currentHp,
           maxHp: t.maxHp,
           mortalityState: t.mortalityState,

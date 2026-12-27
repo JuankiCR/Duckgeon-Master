@@ -9,6 +9,7 @@ import { useMapStore } from "@/store/mapStore";
 import { useWorkshopStore } from "@/store/workshopStore";
 import { getTokenRoleMeta } from "@/ui/hud/roleFrame";
 import { VTT_ENGINE_REGISTRIES } from "@/components/vtt/useBattlemapDerivedState";
+import { runTokenEffectTriggers } from "@/components/vtt/triggerRuntime";
 import type { VttSyncAction } from "@/components/vtt/useCampaignVttSync";
 
 interface UnitFrameWidgetProps {
@@ -81,6 +82,13 @@ export function UnitFrameWidget({ onSyncAction }: UnitFrameWidgetProps) {
         tokenId: token.id,
         spellName: clean,
       }).catch(() => undefined);
+    }
+    if (clean) {
+      runTokenEffectTriggers({
+        event: "on_concentration_start",
+        tokenId: token.id,
+        onSyncAction,
+      });
     }
   };
 

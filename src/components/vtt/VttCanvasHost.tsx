@@ -13,6 +13,7 @@ import { AoeCastTray } from "./AoeCastTray";
 import { CombatEndRewardsModal } from "./CombatEndRewardsModal";
 import { CombatRollTray } from "./CombatRollTray";
 import { InitiativeRollTray } from "./InitiativeRollTray";
+import { runTokenEffectTriggers } from "./triggerRuntime";
 import type { VttSyncAction } from "./useCampaignVttSync";
 
 const KonvaBattlemapStage = dynamic(() => import("./KonvaBattlemapStage"), {
@@ -99,12 +100,19 @@ export function VttCanvasHost({
     });
 
   const handleEndTurnBar = () => {
+    const prevTokId = initiativeOrder[activeTurnIndex]?.tokenId;
+    if (prevTokId) {
+      runTokenEffectTriggers({ event: "on_turn_end", tokenId: prevTokId, onSyncAction });
+    }
     const sceneTokens = tokens.filter((t) => t.sceneId === activeSceneId);
     setArmedAction(null);
     setPendingRoll(null);
     nextTurn(sceneTokens);
     const nextSt = useSessionHudStore.getState();
     const nextTokId = nextSt.initiativeOrder[nextSt.activeTurnIndex]?.tokenId;
+    if (nextTokId) {
+      runTokenEffectTriggers({ event: "on_turn_start", tokenId: nextTokId, onSyncAction });
+    }
     if (isDmMode && nextTokId) selectToken(nextTokId);
     if (onSyncAction) {
       void onSyncAction({ type: "end_turn" }).catch(() => undefined);

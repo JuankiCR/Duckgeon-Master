@@ -15,6 +15,7 @@ import { useEconomyStore } from "@/store/economyStore";
 import { useMapStore } from "@/store/mapStore";
 import { useSessionHudStore } from "@/store/sessionHudStore";
 import { PolyDieFace } from "./PolyDieFace";
+import { runTokenEffectTriggers } from "./triggerRuntime";
 import { VTT_ENGINE_REGISTRIES } from "./useBattlemapDerivedState";
 import type { VttSyncAction } from "./useCampaignVttSync";
 
@@ -84,6 +85,13 @@ export function CombatRollTray({ onSyncAction }: CombatRollTrayProps) {
       // Descontar acción en combate si es su turno
       if (turnEconomy?.tokenId === actor.id) {
         spendTurnResource("action");
+      }
+      if (isSpell) {
+        runTokenEffectTriggers({
+          event: "on_cast_spell",
+          tokenId: actor.id,
+          onSyncAction,
+        });
       }
 
       if (isHeal) {
@@ -211,6 +219,17 @@ export function CombatRollTray({ onSyncAction }: CombatRollTrayProps) {
         category: "debuff",
         description: "Desventaja por largo alcance.",
         icon: "target",
+        stackable: false,
+        modifiers: [{ kind: "roll_modifier", scope: "attack", mode: "disadvantage" }],
+      });
+    }
+    if (turnEconomy?.tokenId === actor.id && turnEconomy.attackDisadvantageThisTurn) {
+      atkEffects.push({
+        id: "desventaja_turno",
+        name: "Desventaja de turno",
+        category: "debuff",
+        description: "Desventaja en ataques impuesta por un efecto de estado este turno.",
+        icon: "alert-triangle",
         stackable: false,
         modifiers: [{ kind: "roll_modifier", scope: "attack", mode: "disadvantage" }],
       });

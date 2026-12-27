@@ -8,6 +8,7 @@ import { useAuthStore } from "@/store/authStore";
 import { useEconomyStore } from "@/store/economyStore";
 import { useMapStore } from "@/store/mapStore";
 import { useSessionHudStore } from "@/store/sessionHudStore";
+import { runTokenEffectTriggers } from "@/components/vtt/triggerRuntime";
 import type { VttSyncAction } from "@/components/vtt/useCampaignVttSync";
 
 interface CombatTrackerWidgetProps {
@@ -102,11 +103,18 @@ export function CombatTrackerWidget({ onSyncAction }: CombatTrackerWidgetProps) 
   };
 
   const handleEndTurn = () => {
+    const prevTokId = initiativeOrder[activeTurnIndex]?.tokenId;
+    if (prevTokId) {
+      runTokenEffectTriggers({ event: "on_turn_end", tokenId: prevTokId, onSyncAction });
+    }
     setArmedAction(null);
     setPendingRoll(null);
     nextTurn(sceneTokens);
     const nextSt = useSessionHudStore.getState();
     const nextTokId = nextSt.initiativeOrder[nextSt.activeTurnIndex]?.tokenId;
+    if (nextTokId) {
+      runTokenEffectTriggers({ event: "on_turn_start", tokenId: nextTokId, onSyncAction });
+    }
     if (isDmMode && nextTokId) selectToken(nextTokId);
     if (onSyncAction) {
       void onSyncAction({ type: "end_turn" }).catch(() => pushCombatSync());

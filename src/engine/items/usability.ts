@@ -34,9 +34,10 @@ export function equipItem(
     return { ok: false, error: `${def.name} no es equipable.` };
   }
 
+  const isRing = def.equipSlot === "ring_1" || def.equipSlot === "ring_2";
   const slotMatches =
     def.equipSlot === targetSlot ||
-    (def.equipSlot === "ring_1" && targetSlot === "ring_2");
+    (isRing && (targetSlot === "ring_1" || targetSlot === "ring_2"));
   if (!slotMatches) {
     return {
       ok: false,
@@ -44,8 +45,23 @@ export function equipItem(
     };
   }
 
+  // Si es anillo y la ranura pedida está ocupada, usar automáticamente la otra ranura de anillo si está libre
+  let effectiveSlot: EquipSlot = targetSlot;
+  if (isRing) {
+    const requestedOccupied = sheet.inventory.some(
+      (i) => i.instanceId !== instanceId && i.equippedSlot === targetSlot
+    );
+    const otherRing: EquipSlot = targetSlot === "ring_1" ? "ring_2" : "ring_1";
+    const otherOccupied = sheet.inventory.some(
+      (i) => i.instanceId !== instanceId && i.equippedSlot === otherRing
+    );
+    if (requestedOccupied && !otherOccupied) {
+      effectiveSlot = otherRing;
+    }
+  }
+
   // Excluir armas a dos manos con escudos u objetos en mano secundaria
-  if (targetSlot === "main_hand" && def.weaponSpec?.twoHanded) {
+  if (effectiveSlot === "main_hand" && def.weaponSpec?.twoHanded) {
     const offHand = sheet.inventory.find((i) => i.equippedSlot === "off_hand");
     if (offHand) {
       const offDef = itemRegistry.get(offHand.definitionId);
@@ -55,7 +71,7 @@ export function equipItem(
       };
     }
   }
-  if (targetSlot === "off_hand") {
+  if (effectiveSlot === "off_hand") {
     const mainHand = sheet.inventory.find((i) => i.equippedSlot === "main_hand");
     if (mainHand) {
       const mainDef = itemRegistry.get(mainHand.definitionId);
@@ -70,9 +86,9 @@ export function equipItem(
 
   const nextInventory = sheet.inventory.map((item) => {
     if (item.instanceId === instanceId) {
-      return { ...item, equippedSlot: targetSlot };
+      return { ...item, equippedSlot: effectiveSlot };
     }
-    if (item.equippedSlot === targetSlot) {
+    if (item.equippedSlot === effectiveSlot) {
       return { ...item, equippedSlot: undefined };
     }
     return item;
@@ -81,7 +97,7 @@ export function equipItem(
   return {
     ok: true,
     sheet: { ...sheet, inventory: nextInventory },
-    message: `${def.name} equipado en ${targetSlot}.`,
+    message: `${def.name} equipado en ${effectiveSlot}.`,
   };
 }
 
