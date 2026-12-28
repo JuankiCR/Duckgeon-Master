@@ -3,14 +3,21 @@ import {
   BackgroundDefinitionSchema,
   type BackgroundRegistry,
 } from "../character/backgrounds";
-import type { EngineRegistries } from "../extensibility/builtinRegistry";
+import {
+  BUILTIN_STATUS_EFFECTS,
+  BUILTIN_WEATHERS,
+  SRD_BASE_PACK_ID,
+  type EngineRegistries,
+} from "../extensibility/builtinRegistry";
 import {
   StatusEffectDefinitionSchema,
   WeatherDefinitionSchema,
+  type StatusEffectDefinition,
 } from "../extensibility/modifiers";
 import type { ItemRegistry } from "../items/catalog";
 import { ItemDefinitionSchema } from "../items/types";
 import {
+  BUILTIN_LANGUAGES,
   RUNIC_ALPHABETS,
   type LanguageDefinition,
   type LanguageRegistry,
@@ -50,15 +57,177 @@ export const HomebrewEntrySchema = z.discriminatedUnion("kind", [
 ]);
 export type HomebrewEntry = z.infer<typeof HomebrewEntrySchema>;
 
+export const PackTypeSchema = z.enum(["base", "expansion", "session"]);
+export type PackType = z.infer<typeof PackTypeSchema>;
+
 export const HomebrewPackSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   version: z.string().default("1.0.0"),
   author: z.string().default("DM"),
   description: z.string().default(""),
+  packType: PackTypeSchema.default("expansion"),
+  basePackId: z.string().nullable().optional(),
+  campaignId: z.string().nullable().optional(),
   entries: z.array(HomebrewEntrySchema).default([]),
 });
 export type HomebrewPack = z.infer<typeof HomebrewPackSchema>;
+
+export interface EncodedPackMetadata {
+  packType: PackType;
+  basePackId: string | null;
+  campaignId: string | null;
+  entries: unknown[];
+}
+
+export function getSessionPackId(campaignId: string): string {
+  const clean = campaignId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 30);
+  return `sess-${clean}`.slice(0, 36);
+}
+
+/**
+ * Serializa metadatos de jerarquía (`base` | `expansion` | `session`) junto a `entries`
+ * dentro de la columna `entriesJson` de Appwrite sin requerir migración de esquema.
+ */
+export function encodePackEntriesJson(
+  pack: Pick<HomebrewPack, "packType" | "basePackId" | "campaignId" | "entries">
+): string {
+  const packType: PackType = pack.packType ?? "expansion";
+  const basePackId =
+    packType === "base" ? null : (pack.basePackId ?? SRD_BASE_PACK_ID);
+  const campaignId = packType === "session" ? (pack.campaignId ?? null) : null;
+  return JSON.stringify({
+    _v: 2,
+    packType,
+    basePackId,
+    campaignId,
+    entries: pack.entries,
+  });
+}
+
+/**
+ * Decodifica tanto el formato legado (array plano) como el envelope v2 con metadata.
+ */
+export function decodePackEntriesJson(rawJson: string): EncodedPackMetadata {
+  try {
+    const parsed = JSON.parse(rawJson) as unknown;
+    if (Array.isArray(parsed)) {
+      return {
+        packType: "expansion",
+        basePackId: SRD_BASE_PACK_ID,
+        campaignId: null,
+        entries: parsed,
+      };
+    }
+    if (parsed && typeof parsed === "object") {
+      const obj = parsed as Record<string, unknown>;
+      const rawEntries = Array.isArray(obj.entries) ? obj.entries : [];
+      const typeRes = PackTypeSchema.safeParse(obj.packType);
+      const packType: PackType = typeRes.success ? typeRes.data : "expansion";
+      const basePackId =
+        packType === "base"
+          ? null
+          : typeof obj.basePackId === "string" && obj.basePackId.trim()
+            ? obj.basePackId.trim()
+            : SRD_BASE_PACK_ID;
+      const campaignId =
+        packType === "session" && typeof obj.campaignId === "string" && obj.campaignId.trim()
+          ? obj.campaignId.trim()
+          : null;
+      return { packType, basePackId, campaignId, entries: rawEntries };
+    }
+  } catch {
+    // Fallback abajo
+  }
+  return {
+    packType: "expansion",
+    basePackId: SRD_BASE_PACK_ID,
+    campaignId: null,
+    entries: [],
+  };
+}
+
+/**
+ * Construye el pack base oficial SRD 5.1 ES (solo lectura) para consulta en `/workshop`
+ * y para alimentar selectores agrupados de condiciones/climas/idiomas.
+ */
+export function createOfficialSrdBasePack(): HomebrewPack {
+  return HomebrewPackSchema.parse({
+    id: SRD_BASE_PACK_ID,
+    name: "SRD 5.1 ES Oficial (Base)",
+    version: "5.1.0",
+    author: "Duckgeon Master 2",
+    description:
+      "Catálogo raíz oficial con las 15 condiciones SRD 5.1, sentidos/visión, climas e idiomas base de la plataforma.",
+    packType: "base",
+    basePackId: null,
+    campaignId: null,
+    entries: [
+      ...BUILTIN_STATUS_EFFECTS.map((data) => ({
+        kind: "status_effect" as const,
+        data,
+      })),
+      ...BUILTIN_WEATHERS.map((data) => ({
+        kind: "weather" as const,
+        data,
+      })),
+      ...BUILTIN_LANGUAGES.map((lang) => ({
+        kind: "language" as const,
+        data: {
+          id: lang.id,
+          name: lang.name,
+          type: lang.type,
+          script: lang.script,
+          typicalSpeakers: lang.typicalSpeakers,
+          description: lang.description,
+          runes: [...lang.runes],
+        },
+      })),
+    ],
+  });
+}
+
+export interface SelectableConditionGroups {
+  basePackName: string;
+  baseConditions: StatusEffectDefinition[];
+  packConditions: StatusEffectDefinition[];
+}
+
+export function collectSelectableConditionsForPack(params: {
+  currentPack?: HomebrewPack | null;
+  allPacks: readonly HomebrewPack[];
+}): SelectableConditionGroups {
+  const { currentPack, allPacks } = params;
+  const resolvedBaseId =
+    currentPack?.packType === "base"
+      ? SRD_BASE_PACK_ID
+      : (currentPack?.basePackId ?? SRD_BASE_PACK_ID);
+
+  const customBase =
+    resolvedBaseId && resolvedBaseId !== SRD_BASE_PACK_ID
+      ? allPacks.find((p) => p.id === resolvedBaseId && p.packType === "base")
+      : undefined;
+
+  const baseConditions: StatusEffectDefinition[] = customBase
+    ? customBase.entries
+        .filter((e): e is Extract<HomebrewEntry, { kind: "status_effect" }> => e.kind === "status_effect")
+        .map((e) => e.data)
+    : [...BUILTIN_STATUS_EFFECTS];
+
+  const baseIds = new Set(baseConditions.map((c) => c.id));
+  const packConditions: StatusEffectDefinition[] = currentPack
+    ? currentPack.entries
+        .filter((e): e is Extract<HomebrewEntry, { kind: "status_effect" }> => e.kind === "status_effect")
+        .map((e) => e.data)
+        .filter((c) => !baseIds.has(c.id))
+    : [];
+
+  return {
+    basePackName: customBase ? customBase.name : "Pack Base (SRD 5.1 ES)",
+    baseConditions,
+    packConditions,
+  };
+}
 
 export interface WorkshopRegistryTargets {
   items?: ItemRegistry;
@@ -215,6 +384,9 @@ export function createStarterCrimsonCryptPack(): HomebrewPack {
     author: "Duckgeon Master 2",
     description:
       "Contenido extensible oficial para el one-shot de prueba: reliquia con visión oscura mágica, miasma reductor de visión, tormenta de ceniza y dialecto secreto.",
+    packType: "expansion",
+    basePackId: SRD_BASE_PACK_ID,
+    campaignId: null,
     entries: [
       {
         kind: "item",

@@ -49,7 +49,7 @@ function applyDamageTraits(
   return { amount: rawDamage, traitApplied: "normal" };
 }
 
-function resolveDamageAndConcentration(params: {
+export function resolveDamageAndConcentration(params: {
   rawDamage: number;
   damageType: string;
   currentHp: number;

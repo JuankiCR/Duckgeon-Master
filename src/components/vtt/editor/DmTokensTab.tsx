@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { ImagePlus, Trash2 } from "lucide-react";
-import { createDefaultEngineRegistries } from "@engine";
 import { authFetch } from "@/infrastructure/appwrite/authFetch";
 import { useMapStore, type SceneState } from "@/store/mapStore";
 import { useEconomyStore } from "@/store/economyStore";
+import { useWorkshopStore } from "@/store/workshopStore";
 import { getTokenRoleMeta } from "@/ui/hud/roleFrame";
+import { VTT_ENGINE_REGISTRIES } from "../useBattlemapDerivedState";
 import type { VttSyncAction } from "../useCampaignVttSync";
 import { DmMonsterSpawner } from "./DmMonsterSpawner";
 import { DmNpcCreator } from "./DmNpcCreator";
@@ -15,15 +16,6 @@ import { TokenRewardEditor } from "./TokenRewardEditor";
 import { uploadTokenAvatarFile } from "./uploadTokenAvatar";
 
 type TokensSubTab = "scene" | "players" | "enemies" | "npcs";
-
-const engineRegistries = createDefaultEngineRegistries();
-const QUICK_EFFECT_IDS = [
-  "vision_en_la_oscuridad_60",
-  "vista_del_diablo",
-  "cegado",
-  "vision_reducida_humo",
-  "envenenado",
-] as const;
 
 interface DmTokensTabProps {
   scene: SceneState;
@@ -48,6 +40,10 @@ export function DmTokensTab({ scene, onSyncAction }: DmTokensTabProps) {
 
   const sheets = useEconomyStore((s) => s.sheets);
   const upsertCharacterSheet = useEconomyStore((s) => s.upsertCharacterSheet);
+  useWorkshopStore((s) => s.enabledPackIds);
+  const allEffects = VTT_ENGINE_REGISTRIES.statusEffects.list();
+  const conditionEffects = allEffects.filter((e) => e.category === "condition");
+  const otherEffects = allEffects.filter((e) => e.category !== "condition");
 
   const sceneTokens = tokens.filter((t) => t.sceneId === scene.id);
   const selected = sceneTokens.find((t) => t.id === selectedTokenId) ?? null;
@@ -190,26 +186,54 @@ export function DmTokensTab({ scene, onSyncAction }: DmTokensTabProps) {
                     <Trash2 className="h-3 w-3" /> Quitar
                   </button>
                 </div>
-                <div className="flex flex-wrap gap-1">
-                  {QUICK_EFFECT_IDS.map((id) => {
-                    const def = engineRegistries.statusEffects.get(id);
-                    if (!def) return null;
-                    const active = selected.activeEffectIds.includes(id);
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => {
-                          const next = active ? selected.activeEffectIds.filter((x) => x !== id) : [...selected.activeEffectIds, id];
-                          toggleTokenEffect(selected.id, id);
-                          if (onSyncAction) void onSyncAction({ type: "update_token", tokenId: selected.id, activeEffectIds: next }).catch(() => undefined);
-                        }}
-                        className={`rounded border px-1.5 py-0.5 text-[9px] ${active ? "border-purple-400 bg-purple-500/25 text-purple-100" : "border-slate-700 bg-slate-950 text-slate-400"}`}
-                      >
-                        {def.name}
-                      </button>
-                    );
-                  })}
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap gap-1">
+                    {selected.activeEffectIds.map((id) => {
+                      const def = VTT_ENGINE_REGISTRIES.statusEffects.get(id);
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          title={def?.description ?? "Quitar efecto"}
+                          onClick={() => {
+                            const next = selected.activeEffectIds.filter((x) => x !== id);
+                            toggleTokenEffect(selected.id, id);
+                            if (onSyncAction) void onSyncAction({ type: "update_token", tokenId: selected.id, activeEffectIds: next }).catch(() => undefined);
+                          }}
+                          className="rounded border border-purple-400 bg-purple-500/25 px-1.5 py-0.5 text-[9px] text-purple-100 hover:bg-rose-500/30"
+                        >
+                          {def?.name ?? id} ×
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      if (!id || selected.activeEffectIds.includes(id)) return;
+                      const next = [...selected.activeEffectIds, id];
+                      toggleTokenEffect(selected.id, id);
+                      if (onSyncAction) void onSyncAction({ type: "update_token", tokenId: selected.id, activeEffectIds: next }).catch(() => undefined);
+                    }}
+                    className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[10px] text-slate-200"
+                  >
+                    <option value="">+ Aplicar condición o estado...</option>
+                    <optgroup label="Condiciones SRD 5.1">
+                      {conditionEffects.map((eff) => (
+                        <option key={eff.id} value={eff.id} title={eff.description}>
+                          {eff.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Sentidos / Estados de Pack">
+                      {otherEffects.map((eff) => (
+                        <option key={eff.id} value={eff.id} title={eff.description}>
+                          {eff.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
                 </div>
                 {selected.entityType === "monster" && (
                   <TokenRewardEditor

@@ -2,17 +2,23 @@ import { NextResponse } from "next/server";
 import { Query } from "node-appwrite";
 import { z } from "zod";
 import {
+  CRAFT_PROPOSAL_ROW_TYPE,
   projectActorIdentityForViewer,
   projectMessageForRecipient,
+  projectPromptForViewer,
   type ActorIdentityRecord,
   type CampaignQuest,
   type CharacterSheet,
   type Chest,
+  type CraftProposalRecord,
   type DialogueTree,
+  type PlayerPromptRecord,
   type Shop,
   type StoryTimelineEntry,
 } from "@engine";
 import { loadCampaignHomebrewRegistries } from "@/server/workshop/loadCampaignHomebrew";
+import { deserializePromptRow, type PlayerPromptRow } from "@/server/vtt/promptsHandlers";
+import { deserializeCraftProposalRow } from "@/server/vtt/craftProposalHandlers";
 import { getAdminAppwrite } from "@/infrastructure/appwrite/server";
 import { TABLE_IDS } from "@/infrastructure/appwrite/schema";
 import {
@@ -83,7 +89,7 @@ export async function GET(
     const q = [Query.equal("campaignId", [campaignId]), Query.limit(100)];
     const [
       scenesRes, tokensRes, charsRes, combatRes, messagesRes, memorialRes,
-      shopsRes, chestsRes, questsRes, timelineRes, idRes, dlgRes,
+      shopsRes, chestsRes, questsRes, timelineRes, idRes, dlgRes, promptsRes,
     ] = await Promise.all([
       tablesDB.listRows({ databaseId, tableId: TABLE_IDS.scenesPublic, queries: q }),
       tablesDB.listRows({ databaseId, tableId: TABLE_IDS.tokensPublic, queries: q }),
@@ -100,7 +106,24 @@ export async function GET(
       tablesDB.listRows({ databaseId, tableId: TABLE_IDS.storyTimeline, queries: q }),
       tablesDB.listRows({ databaseId, tableId: TABLE_IDS.entityIdentities, queries: q }),
       tablesDB.listRows({ databaseId, tableId: TABLE_IDS.dialoguesPrivate, queries: q }),
+      tablesDB.listRows({ databaseId, tableId: TABLE_IDS.playerPrompts, queries: [Query.equal("campaignId", [campaignId]), Query.orderDesc("$createdAt"), Query.limit(100)] }),
     ]);
+
+    const prompts: PlayerPromptRecord[] = [];
+    const craftProposals: CraftProposalRecord[] = [];
+    for (const rawRow of promptsRes.rows as unknown as PlayerPromptRow[]) {
+      if (rawRow.promptType === CRAFT_PROPOSAL_ROW_TYPE) {
+        const prop = deserializeCraftProposalRow(rawRow);
+        if (prop && (isDm || prop.payload.proposerUserId === user.id)) {
+          craftProposals.push(prop);
+        }
+      } else {
+        const prompt = deserializePromptRow(rawRow);
+        if (prompt && (isDm || prompt.targetUserId === user.id)) {
+          prompts.push(projectPromptForViewer(prompt, isDm ? "dm" : "player"));
+        }
+      }
+    }
 
     const characters = (charsRes.rows as unknown as CharacterRow[]).map(deserializeCharacter);
     const charLookup = new Map<string, CharacterSheet>(characters.map((ch) => [ch.id, ch]));
@@ -160,11 +183,12 @@ export async function GET(
       .map((r) => safeJsonParse<DialogueTree | null>((r as unknown as { nodesJson: string }).nodesJson, null))
       .filter((x): x is DialogueTree => Boolean(x));
 
-    const { languages: campaignLanguages, loadedPacks } =
+    const { languages: campaignLanguages, loadedPacks, sessionPack } =
       await loadCampaignHomebrewRegistries({
         tablesDB,
         databaseId,
         enabledPackIds: campaign.enabledPackIds,
+        campaignId,
       });
 
     let dialogues: DialogueTree[] = rawDialogues;
@@ -244,6 +268,9 @@ export async function GET(
       identities,
       dialogues,
       enabledPacks: loadedPacks,
+      sessionPack,
+      prompts,
+      craftProposals,
       combatState: {
         inCombat: Boolean(combatRow?.inCombat),
         round: combatRow?.round ?? 1,

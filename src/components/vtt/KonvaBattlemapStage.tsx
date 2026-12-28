@@ -4,11 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Stage } from "react-konva";
 import Konva from "konva";
 import { Minus, Plus, RotateCcw } from "lucide-react";
-import { cellKey, checkLineOfShot, findPortalAtCoord, rollDiceFormula, type CellCoord } from "@engine";
+import { cellKey, checkLineOfShot, findPortalAtCoord, getAbilityModifier, rollD20, rollDiceFormula, type CellCoord } from "@engine";
 import { useAuthStore } from "@/store/authStore";
 import { useMapStore, type MapTokenState, type SceneState } from "@/store/mapStore";
 import { useEconomyStore } from "@/store/economyStore";
 import { useHudStore } from "@/store/hudStore";
+import { usePromptsStore } from "@/store/promptsStore";
 import { useSessionHudStore } from "@/store/sessionHudStore";
 import { StaticTerrainLayer } from "./layers/StaticTerrainLayer";
 import { FogAndWeatherLayer } from "./layers/FogAndWeatherLayer";
@@ -393,10 +394,76 @@ function KonvaBattlemapStageInner({ width, height, isSpacePressed, onSyncAction,
         moveToken(selectedToken.id, stepCoord);
         const def = VTT_TERRAIN_REGISTRY.get(scene.tiles[cellKey(stepCoord)] ?? "");
         if (def?.hazard) {
-          const dmg = rollDiceFormula(def.hazard.damageFormula).total;
-          adjustTokenHp(selectedToken.id, -dmg);
-          addCombatFx({ kind: "floating_text", toCoord: stepCoord, color: "#fb7185", text: `-${dmg} (${def.hazard.name})` });
-          addMessage({ sender: "Trampa", channel: "combat", rawText: `${selectedToken.name} activa ${def.hazard.name} y recibe ${dmg} de daño.` });
+          const hazard = def.hazard;
+          const stepKey = cellKey(stepCoord);
+          if (hazard.revealAs) {
+            const nextTiles = { ...scene.tiles, [stepKey]: hazard.revealAs };
+            useMapStore.setState((state) => ({
+              scenes: state.scenes.map((sc) =>
+                sc.id === scene.id ? { ...sc, tiles: nextTiles } : sc
+              ),
+            }));
+            if (onSyncAction) {
+              void onSyncAction({ type: "update_scene", sceneId: scene.id, patch: { tiles: nextTiles } }).catch(() => undefined);
+            }
+          }
+          const autoResolve = usePromptsStore.getState().autoResolvePlayerSaves;
+          const activeCampId = useMapStore.getState().activeCampaignId;
+          const sheet = sheets.find(
+            (s) => s.id === selectedToken.id || `tok-${s.id}`.slice(0, 36) === selectedToken.id
+          );
+          if (
+            selectedToken.entityType === "character" &&
+            hazard.saveAbility &&
+            hazard.saveDc &&
+            activeCampId &&
+            onSyncAction &&
+            !autoResolve &&
+            sheet?.userId
+          ) {
+            void onSyncAction({
+              type: "create_player_prompts",
+              prompts: [
+                {
+                  targetUserId: sheet.userId,
+                  promptType: "trap_save",
+                  payload: {
+                    title: `Trampa: ${hazard.name}`,
+                    reason: `${selectedToken.name} activó ${hazard.name}.`,
+                    targetCharacterId: sheet.id,
+                    targetTokenId: selectedToken.id,
+                    targetName: selectedToken.name,
+                    ability: hazard.saveAbility,
+                    dc: hazard.saveDc,
+                    hideDc: false,
+                    rollMode: "normal",
+                    onFailDamageFormula: hazard.damageFormula,
+                    onFailDamageType: hazard.damageType,
+                    halfDamageOnSave: hazard.halfOnSave,
+                    negateDamageOnSave: hazard.negateOnSave,
+                  },
+                },
+              ],
+            }).catch(() => undefined);
+            addCombatFx({ kind: "floating_text", toCoord: stepCoord, color: "#fbbf24", text: `¡${hazard.name}!` });
+            addMessage({ sender: "Trampa", channel: "combat", rawText: `${selectedToken.name} activó ${hazard.name} — salvación enviada al jugador.` });
+            return false;
+          }
+
+          let rawDmg = rollDiceFormula(hazard.damageFormula).total;
+          let saveNote = "";
+          if (hazard.saveAbility && hazard.saveDc) {
+            const mod = sheet ? getAbilityModifier(sheet.abilities[hazard.saveAbility]) : 0;
+            const saveRoll = rollD20({ modifier: mod });
+            const saved = saveRoll.total >= hazard.saveDc;
+            saveNote = ` (salv. ${saveRoll.total} vs CD ${hazard.saveDc})`;
+            if (saved) {
+              rawDmg = hazard.negateOnSave ? 0 : hazard.halfOnSave ? Math.floor(rawDmg / 2) : rawDmg;
+            }
+          }
+          if (rawDmg > 0) adjustTokenHp(selectedToken.id, -rawDmg);
+          addCombatFx({ kind: "floating_text", toCoord: stepCoord, color: rawDmg > 0 ? "#fb7185" : "#34d399", text: rawDmg > 0 ? `-${rawDmg} (${hazard.name})` : `¡Evita ${hazard.name}!` });
+          addMessage({ sender: "Trampa", channel: "combat", rawText: `${selectedToken.name} activa ${hazard.name}${saveNote}${rawDmg > 0 ? ` y recibe ${rawDmg} de daño.` : " y evita el daño."}` });
           return false;
         }
       },

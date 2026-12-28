@@ -46,6 +46,20 @@ import {
   removeDeadMonstersInScene,
   updateSceneTokenReward,
 } from "@/server/vtt/rewardsHandlers";
+import {
+  handlePromoteSessionEntry,
+  handleUpsertSessionPackEntry,
+} from "@/server/vtt/sessionPackHandlers";
+import {
+  CreatePromptItemSchema,
+  handleCancelPlayerPrompt,
+  handleCreatePlayerPrompts,
+  handleResolvePlayerPrompt,
+} from "@/server/vtt/promptsHandlers";
+import {
+  handleReviewCraftProposal,
+  handleSubmitCraftProposal,
+} from "@/server/vtt/craftProposalHandlers";
 import type { MapTokenState } from "@/store/mapStore";
 
 const VttActionBodySchema = z.object({
@@ -233,6 +247,54 @@ const VttActionBodySchema = z.object({
       causeOfDeath: z.string().trim().min(1).max(300),
       sessionNumber: z.number().int().min(1).optional(),
       policy: z.enum(["standard", "gritty", "permadeath"]),
+    }),
+    z.object({
+      type: z.literal("upsert_session_pack_entry"),
+      entry: z.unknown(),
+      deliverToCharacterId: z.string().optional(),
+    }),
+    z.object({
+      type: z.literal("promote_session_entry"),
+      entryKind: z.enum(["item", "status_effect", "weather", "language", "background"]),
+      entryId: z.string().min(1),
+      targetPackId: z.string().min(1),
+    }),
+    z.object({
+      type: z.literal("create_player_prompts"),
+      prompts: z.array(CreatePromptItemSchema).min(1).max(20),
+    }),
+    z.object({
+      type: z.literal("resolve_player_prompt"),
+      promptId: z.string().min(1),
+    }),
+    z.object({
+      type: z.literal("cancel_player_prompt"),
+      promptId: z.string().min(1),
+    }),
+    z.object({
+      type: z.literal("submit_craft_proposal"),
+      characterId: z.string().min(1),
+      characterName: z.string().min(1).max(120),
+      itemName: z.string().trim().min(1).max(120),
+      category: z.enum(["weapon", "armor", "consumable", "magic_item", "gear", "quest"]),
+      description: z.string().max(600).default(""),
+      proposedMechanicsNote: z.string().max(400).default(""),
+    }),
+    z.object({
+      type: z.literal("review_craft_proposal"),
+      proposalId: z.string().min(1),
+      decision: z.enum(["approve_direct", "require_roll", "reject"]),
+      dmNote: z.string().max(400).optional(),
+      itemDraft: z.unknown().optional(),
+      rollConfig: z
+        .object({
+          ability: z.enum(["str", "dex", "con", "int", "wis", "cha"]),
+          skillId: z.string().optional(),
+          dc: z.number().int().min(1).max(30),
+          hideDc: z.boolean().optional(),
+          rollMode: z.enum(["normal", "advantage", "disadvantage"]).optional(),
+        })
+        .optional(),
     }),
   ]),
 });
@@ -1335,6 +1397,87 @@ export async function POST(request: Request) {
         );
         return NextResponse.json({ ok: true });
       }
+
+      case "upsert_session_pack_entry":
+        return handleUpsertSessionPackEntry({
+          tablesDB,
+          databaseId,
+          campaign,
+          userId: user.id,
+          userName: user.name,
+          entry: action.entry,
+          deliverToCharacterId: action.deliverToCharacterId,
+        });
+
+      case "promote_session_entry":
+        return handlePromoteSessionEntry({
+          tablesDB,
+          databaseId,
+          campaign,
+          userId: user.id,
+          entryKind: action.entryKind,
+          entryId: action.entryId,
+          targetPackId: action.targetPackId,
+        });
+
+      case "create_player_prompts":
+        return handleCreatePlayerPrompts({
+          tablesDB,
+          databaseId,
+          campaign,
+          userId: user.id,
+          isDm,
+          prompts: action.prompts,
+        });
+
+      case "resolve_player_prompt":
+        return handleResolvePlayerPrompt({
+          tablesDB,
+          databaseId,
+          campaign,
+          userId: user.id,
+          userName: user.name,
+          isDm,
+          promptId: action.promptId,
+        });
+
+      case "cancel_player_prompt":
+        return handleCancelPlayerPrompt({
+          tablesDB,
+          databaseId,
+          campaign,
+          isDm,
+          promptId: action.promptId,
+        });
+
+      case "submit_craft_proposal":
+        return handleSubmitCraftProposal({
+          tablesDB,
+          databaseId,
+          campaign,
+          userId: user.id,
+          characterId: action.characterId,
+          characterName: action.characterName,
+          itemName: action.itemName,
+          category: action.category,
+          description: action.description,
+          proposedMechanicsNote: action.proposedMechanicsNote,
+        });
+
+      case "review_craft_proposal":
+        return handleReviewCraftProposal({
+          tablesDB,
+          databaseId,
+          campaign,
+          dmUserId: user.id,
+          dmName: user.name,
+          isDm,
+          proposalId: action.proposalId,
+          decision: action.decision,
+          dmNote: action.dmNote,
+          itemDraft: action.itemDraft,
+          rollConfig: action.rollConfig,
+        });
     }
   } catch (err) {
     if (err instanceof AuthRequiredError) return unauthorizedJson(err);

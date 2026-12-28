@@ -12,6 +12,9 @@ import { AuthForm } from "@/components/auth/AuthForm";
 import { HudOverlay } from "@/components/hud/HudOverlay";
 import { VttTopToolbar } from "./VttTopToolbar";
 import { VttCanvasHost } from "./VttCanvasHost";
+import { DmPromptModal } from "./DmPromptModal";
+import { VttSessionPacksModal } from "./VttSessionPacksModal";
+import { PlayerCraftProposalModal } from "./PlayerCraftProposalModal";
 import { useCampaignVttSync } from "./useCampaignVttSync";
 
 export function VttWorkspace() {
@@ -25,6 +28,9 @@ export function VttWorkspace() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 1280, height: 680 });
   const [isSpacePressed, setIsSpacePressed] = useState(false);
+  const [promptsModalOpen, setPromptsModalOpen] = useState(false);
+  const [packsModalOpen, setPacksModalOpen] = useState(false);
+  const [craftModalOpen, setCraftModalOpen] = useState(false);
 
   const undo = useMapStore((s) => s.undo);
   const redo = useMapStore((s) => s.redo);
@@ -171,6 +177,9 @@ export function VttWorkspace() {
         realtimeStatus={sync.realtimeStatus}
         onUpdateSessionStatus={sync.updateSessionStatus}
         onSyncAction={sync.syncAction}
+        onOpenPromptsModal={() => setPromptsModalOpen(true)}
+        onOpenPacksModal={() => setPacksModalOpen(true)}
+        onOpenCraftProposalModal={() => setCraftModalOpen(true)}
       />
       <div ref={containerRef} className="relative min-h-0 flex-1 overflow-hidden">
         <VttCanvasHost
@@ -181,6 +190,27 @@ export function VttWorkspace() {
         />
         <HudOverlay viewport={size} onSyncAction={sync.syncAction} />
       </div>
+      {sync.viewerRole === "dm" && (
+        <>
+          <DmPromptModal
+            open={promptsModalOpen}
+            onClose={() => setPromptsModalOpen(false)}
+            onSyncAction={sync.syncAction}
+          />
+          <VttSessionPacksModal
+            open={packsModalOpen}
+            campaignId={campaignId}
+            enabledPackIds={sync.campaign?.enabledPackIds ?? []}
+            onClose={() => setPacksModalOpen(false)}
+            onSyncAction={sync.syncAction}
+          />
+        </>
+      )}
+      <PlayerCraftProposalModal
+        open={craftModalOpen}
+        onClose={() => setCraftModalOpen(false)}
+        onSyncAction={sync.syncAction}
+      />
     </div>
   );
 }

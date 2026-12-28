@@ -1,11 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Package, Pencil, Trash2, X } from "lucide-react";
-import type { HomebrewEntry } from "@engine";
+import {
+  collectSelectableConditionsForPack,
+  createOfficialSrdBasePack,
+  SRD_BASE_PACK_ID,
+  type HomebrewEntry,
+} from "@engine";
 import { useAuthStore } from "@/store/authStore";
-import { useWorkshopStore } from "@/store/workshopStore";
+import { useWorkshopStore, type WorkshopPackRecord } from "@/store/workshopStore";
 import { SessionHeader } from "@/components/auth/SessionHeader";
 import { WorkshopEntryForm } from "./WorkshopEntryForm";
 import { WorkshopPackHeader } from "./WorkshopPackHeader";
@@ -72,9 +77,44 @@ export function WorkshopClient() {
     setEditingEntry(null);
   }, [selectedPackId]);
 
-  const selectedPack = packs.find((p) => p.id === selectedPackId) ?? packs[0] ?? null;
+  const srdBasePack = useMemo<WorkshopPackRecord>(
+    () => ({
+      ...createOfficialSrdBasePack(),
+      ownerUserId: "system",
+      isPublic: true,
+      isOwner: false,
+      isStarter: true,
+    }),
+    []
+  );
+
+  const basePackOptions = useMemo(
+    () => [
+      { id: SRD_BASE_PACK_ID, name: "SRD 5.1 ES Oficial" },
+      ...packs
+        .filter((p) => p.packType === "base" && p.id !== SRD_BASE_PACK_ID)
+        .map((p) => ({ id: p.id, name: p.name })),
+    ],
+    [packs]
+  );
+
+  const selectedPack =
+    selectedPackId === SRD_BASE_PACK_ID
+      ? srdBasePack
+      : (packs.find((p) => p.id === selectedPackId) ?? packs[0] ?? null);
+
+  const conditionGroups = useMemo(
+    () =>
+      collectSelectableConditionsForPack({
+        currentPack: selectedPack,
+        allPacks: packs,
+      }),
+    [selectedPack, packs]
+  );
+
   const canEditPack = Boolean(
     selectedPack &&
+      selectedPack.id !== SRD_BASE_PACK_ID &&
       (selectedPack.isOwner || (!user && !selectedPack.isStarter))
   );
 
@@ -134,6 +174,7 @@ export function WorkshopClient() {
         <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
           <WorkshopPackSidebar
             packs={packs}
+            basePackOptions={basePackOptions}
             enabledPackIds={enabledPackIds}
             selectedPackId={selectedPack?.id ?? ""}
             isSignedIn={Boolean(user)}
@@ -156,6 +197,7 @@ export function WorkshopClient() {
               <>
                 <WorkshopPackHeader
                   pack={selectedPack}
+                  basePackOptions={basePackOptions}
                   canEdit={canEditPack}
                   onUpdateMeta={async (patch) => {
                     const res = await updatePackMeta(selectedPack.id, patch);
@@ -169,6 +211,7 @@ export function WorkshopClient() {
                 {canEditPack && (
                   <WorkshopEntryForm
                     editingEntry={editingEntry}
+                    conditionGroups={conditionGroups}
                     onCancelEdit={() => setEditingEntry(null)}
                     onSave={(entry, previousId) =>
                       addEntryToPack(selectedPack.id, entry, previousId)

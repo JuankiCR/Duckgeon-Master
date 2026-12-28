@@ -27,6 +27,7 @@ export interface TriggerResolutionSummary {
   totalDamage: number;
   damageEntries: TriggerDamageEntry[];
   attackDisadvantageThisTurn: boolean;
+  appliedConditionIds: string[];
   endedEffectIds: string[];
   logs: string[];
 }
@@ -41,6 +42,7 @@ export function evaluateEffectTriggers(params: {
 }): TriggerResolutionSummary {
   const { event, actorName, activeEffects, abilities, evaluatedModifiers, rng } = params;
   const damageEntries: TriggerDamageEntry[] = [];
+  const appliedConditionIds: string[] = [];
   const endedEffectIds: string[] = [];
   const logs: string[] = [];
   let totalDamage = 0;
@@ -96,6 +98,10 @@ export function evaluateEffectTriggers(params: {
         attackDisadvantageThisTurn = true;
         outcomes.push("desventaja en ataques este turno");
       }
+      if (trig.applyConditionId) {
+        appliedConditionIds.push(trig.applyConditionId);
+        outcomes.push(`aplica ${trig.applyConditionId}`);
+      }
       if (trig.note?.trim()) {
         outcomes.push(trig.note.trim());
       }
@@ -112,6 +118,7 @@ export function evaluateEffectTriggers(params: {
     totalDamage,
     damageEntries,
     attackDisadvantageThisTurn,
+    appliedConditionIds: Array.from(new Set(appliedConditionIds)),
     endedEffectIds: Array.from(new Set(endedEffectIds)),
     logs,
   };

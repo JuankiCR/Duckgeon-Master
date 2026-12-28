@@ -15,21 +15,31 @@ import {
   type InitiativeEntry,
 } from "@/store/sessionHudStore";
 import { useNarrativeStore } from "@/store/narrativeStore";
+import { usePromptsStore } from "@/store/promptsStore";
 import { useWorkshopStore } from "@/store/workshopStore";
 import { playPingSound } from "@/ui/vtt/pingSound";
 import { parseIncomingPingMessage } from "@/ui/vtt/pingFormat";
-import type {
-  ActorIdentityRecord,
-  CampaignQuest,
-  Chest,
-  CombatPhase,
-  DialogueTree,
-  HomebrewPack,
-  InitiativeParticipant,
-  MemorialEntry,
-  MortalityPolicy,
-  Shop,
-  StoryTimelineEntry,
+import {
+  CRAFT_PROPOSAL_ROW_TYPE,
+  CraftProposalPayloadSchema,
+  PlayerPromptKindSchema,
+  PlayerPromptPayloadSchema,
+  type ActorIdentityRecord,
+  type CampaignQuest,
+  type Chest,
+  type CombatPhase,
+  type CraftProposalRecord,
+  type DialogueTree,
+  type HomebrewEntry,
+  type HomebrewPack,
+  type InitiativeParticipant,
+  type MemorialEntry,
+  type MortalityPolicy,
+  type PlayerPromptKind,
+  type PlayerPromptPayload,
+  type PlayerPromptRecord,
+  type Shop,
+  type StoryTimelineEntry,
 } from "@engine";
 import {
   deserializeCharacter,
@@ -196,6 +206,50 @@ export type VttSyncAction =
       causeOfDeath: string;
       sessionNumber?: number;
       policy: MortalityPolicy;
+    }
+  | {
+      type: "upsert_session_pack_entry";
+      entry: HomebrewEntry;
+      deliverToCharacterId?: string;
+    }
+  | {
+      type: "promote_session_entry";
+      entryKind: HomebrewEntry["kind"];
+      entryId: string;
+      targetPackId: string;
+    }
+  | {
+      type: "create_player_prompts";
+      prompts: Array<{
+        targetUserId: string;
+        promptType: PlayerPromptKind;
+        payload: PlayerPromptPayload;
+      }>;
+    }
+  | { type: "resolve_player_prompt"; promptId: string }
+  | { type: "cancel_player_prompt"; promptId: string }
+  | {
+      type: "submit_craft_proposal";
+      characterId: string;
+      characterName: string;
+      itemName: string;
+      category: "weapon" | "armor" | "consumable" | "magic_item" | "gear" | "quest";
+      description: string;
+      proposedMechanicsNote: string;
+    }
+  | {
+      type: "review_craft_proposal";
+      proposalId: string;
+      decision: "approve_direct" | "require_roll" | "reject";
+      dmNote?: string;
+      itemDraft?: unknown;
+      rollConfig?: {
+        ability: "str" | "dex" | "con" | "int" | "wis" | "cha";
+        skillId?: string;
+        dc: number;
+        hideDc?: boolean;
+        rollMode?: "normal" | "advantage" | "disadvantage";
+      };
     };
 
 interface CampaignSnapshotResponse {
@@ -211,6 +265,9 @@ interface CampaignSnapshotResponse {
   identities?: ActorIdentityRecord[];
   dialogues?: DialogueTree[];
   enabledPacks?: HomebrewPack[];
+  sessionPack?: HomebrewPack | null;
+  prompts?: PlayerPromptRecord[];
+  craftProposals?: CraftProposalRecord[];
   combatState: {
     inCombat: boolean;
     round: number;
@@ -273,6 +330,8 @@ export function useCampaignVttSync(campaignId: string | null, userId: string | n
       useWorkshopStore
         .getState()
         .syncCampaignPacks(data.campaign.enabledPackIds, data.enabledPacks);
+      usePromptsStore.getState().hydratePrompts(data.prompts ?? []);
+      usePromptsStore.getState().hydrateCraftProposals(data.craftProposals ?? []);
       hydrateEconomy({
         sheets: data.characters,
         shops: data.shops ?? [],
@@ -374,7 +433,11 @@ export function useCampaignVttSync(campaignId: string | null, userId: string | n
             }
             if (p.enabledPackIdsJson) {
               const ids = safeJsonParse<string[]>(p.enabledPackIdsJson, []);
-              useWorkshopStore.getState().syncCampaignPacks(ids);
+              const ws = useWorkshopStore.getState();
+              ws.syncCampaignPacks(ids);
+              if (ids.some((id) => !ws.packs.some((pk) => pk.id === id))) {
+                void ws.loadRemotePacks(campaignId);
+              }
             }
             if (p.sessionStatus || p.name || p.mortalityPolicy || p.enabledPackIdsJson) {
               setCampaign((prev) =>
@@ -634,6 +697,77 @@ export function useCampaignVttSync(campaignId: string | null, userId: string | n
               );
               if (record?.entityId) {
                 useNarrativeStore.getState().upsertIdentity(record);
+              }
+            },
+          })
+        );
+        cleanups.push(
+          await manager.subscribeCampaignTable<{
+            $id: string;
+            campaignId: string;
+            targetUserId: string;
+            promptType: string;
+            status: string;
+            payloadJson: string;
+            $createdAt?: string;
+          }>({
+            databaseId,
+            tableId: TABLE_IDS.playerPrompts,
+            campaignId,
+            onEvent: (ev) => {
+              const p = ev.payload;
+              if (!p?.$id) return;
+              const status =
+                p.status === "resolved" || p.status === "cancelled"
+                  ? p.status
+                  : "pending";
+              if (p.promptType === CRAFT_PROPOSAL_ROW_TYPE) {
+                const parsed = CraftProposalPayloadSchema.safeParse(
+                  safeJsonParse(p.payloadJson, {})
+                );
+                if (!parsed.success) return;
+                const amDm = useMapStore.getState().isDmMode;
+                if (!amDm && parsed.data.proposerUserId !== userId) return;
+                usePromptsStore.getState().upsertCraftProposal({
+                  id: p.$id,
+                  campaignId: p.campaignId,
+                  status,
+                  payload: parsed.data,
+                  createdAt: p.$createdAt,
+                });
+                return;
+              }
+              const kindRes = PlayerPromptKindSchema.safeParse(p.promptType);
+              const payloadRes = PlayerPromptPayloadSchema.safeParse(
+                safeJsonParse(p.payloadJson, {})
+              );
+              if (!kindRes.success || !payloadRes.success) return;
+              const amDm = useMapStore.getState().isDmMode;
+              if (!amDm && p.targetUserId !== userId) return;
+              const rec: PlayerPromptRecord = {
+                id: p.$id,
+                campaignId: p.campaignId,
+                targetUserId: p.targetUserId,
+                promptType: kindRes.data,
+                status,
+                payload: payloadRes.data,
+                createdAt: p.$createdAt,
+              };
+              usePromptsStore.getState().upsertPrompt(rec);
+              if (
+                status === "resolved" &&
+                rec.payload.resolution?.attackDisadvantageThisTurn &&
+                rec.payload.targetTokenId
+              ) {
+                const hud = useSessionHudStore.getState();
+                if (hud.turnEconomy?.tokenId === rec.payload.targetTokenId) {
+                  useSessionHudStore.setState({
+                    turnEconomy: {
+                      ...hud.turnEconomy,
+                      attackDisadvantageThisTurn: true,
+                    },
+                  });
+                }
               }
             },
           })

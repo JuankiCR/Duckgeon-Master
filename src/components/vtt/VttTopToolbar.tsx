@@ -4,6 +4,7 @@ import Link from "next/link";
 import {
   ArrowLeft,
   Compass,
+  Dices,
   DoorOpen,
   Eraser,
   Eye,
@@ -11,11 +12,13 @@ import {
   Flame,
   Gauge,
   Grid3x3,
+  Hammer,
   Hand,
   Hexagon,
   Lock,
   MessageSquare,
   MousePointer2,
+  Package,
   Paintbrush,
   Pause,
   Play,
@@ -34,6 +37,7 @@ import { useMapStore, type VttTool } from "@/store/mapStore";
 import { useHudStore, type HudPresetId, type ViewportSize } from "@/store/hudStore";
 import { useSessionHudStore } from "@/store/sessionHudStore";
 import { useEconomyStore } from "@/store/economyStore";
+import { usePromptsStore } from "@/store/promptsStore";
 import type { RealtimeStatus, VttSyncAction } from "./useCampaignVttSync";
 
 const TOOLS: ReadonlyArray<{ id: VttTool; label: string; icon: typeof MousePointer2; dmOnly?: boolean }> = [
@@ -65,6 +69,9 @@ interface VttTopToolbarProps {
   realtimeStatus?: RealtimeStatus;
   onUpdateSessionStatus?: (next: "lobby" | "activa" | "pausada") => Promise<void>;
   onSyncAction?: (action: VttSyncAction) => Promise<unknown>;
+  onOpenPromptsModal?: () => void;
+  onOpenPacksModal?: () => void;
+  onOpenCraftProposalModal?: () => void;
 }
 
 export function VttTopToolbar({
@@ -76,6 +83,9 @@ export function VttTopToolbar({
   realtimeStatus = "connecting",
   onUpdateSessionStatus,
   onSyncAction,
+  onOpenPromptsModal,
+  onOpenPacksModal,
+  onOpenCraftProposalModal,
 }: VttTopToolbarProps) {
   const scenes = useMapStore((s) => s.scenes);
   const activeSceneId = useMapStore((s) => s.activeSceneId);
@@ -111,6 +121,12 @@ export function VttTopToolbar({
   const beginInitiativePhase = useSessionHudStore((s) => s.beginInitiativePhase);
   const tokens = useMapStore((s) => s.tokens);
   const sheets = useEconomyStore((s) => s.sheets);
+  const pendingPromptsCount = usePromptsStore(
+    (s) => s.prompts.filter((p) => p.status === "pending").length
+  );
+  const pendingCraftCount = usePromptsStore(
+    (s) => s.craftProposals.filter((p) => p.status === "pending").length
+  );
 
   const activeScene = scenes.find((s) => s.id === activeSceneId) ?? scenes[0] ?? null;
   const visibleTools = TOOLS.filter((t) => !t.dmOnly || isDmMode);
@@ -321,6 +337,49 @@ export function VttTopToolbar({
           >
             {movementPaused ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
             <span className="hidden xl:inline">{movementPaused ? "Pausado" : "Mover libre"}</span>
+          </button>
+        )}
+        {isDmMode && onOpenPromptsModal && (
+          <button
+            type="button"
+            onClick={onOpenPromptsModal}
+            className="relative flex h-8 items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 text-[11px] font-medium text-amber-200 hover:bg-amber-500/20"
+            title="Solicitar tiradas a jugadores y ver pendientes"
+          >
+            <Dices className="h-3.5 w-3.5" />
+            <span className="hidden xl:inline">Tirada</span>
+            {pendingPromptsCount > 0 && (
+              <span className="rounded-full bg-rose-500 px-1 text-[9px] text-white">
+                {pendingPromptsCount}
+              </span>
+            )}
+          </button>
+        )}
+        {isDmMode && onOpenPacksModal && (
+          <button
+            type="button"
+            onClick={onOpenPacksModal}
+            className="relative flex h-8 items-center gap-1 rounded-lg border border-purple-500/40 bg-purple-500/10 px-2 text-[11px] font-medium text-purple-200 hover:bg-purple-500/20"
+            title="Packs de partida, Pack de Sesión y Propuestas de jugadores"
+          >
+            <Package className="h-3.5 w-3.5" />
+            <span className="hidden xl:inline">Packs</span>
+            {pendingCraftCount > 0 && (
+              <span className="rounded-full bg-emerald-500 px-1 text-[9px] text-slate-950 font-bold">
+                {pendingCraftCount}
+              </span>
+            )}
+          </button>
+        )}
+        {!isDmMode && onOpenCraftProposalModal && (
+          <button
+            type="button"
+            onClick={onOpenCraftProposalModal}
+            className="flex h-8 items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/20"
+            title="Proponer objeto o crafteo al DM"
+          >
+            <Hammer className="h-3.5 w-3.5" />
+            <span className="hidden xl:inline">Proponer</span>
           </button>
         )}
         {isDmMode && (

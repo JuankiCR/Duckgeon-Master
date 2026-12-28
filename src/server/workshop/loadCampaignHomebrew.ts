@@ -6,6 +6,8 @@ import {
   createDefaultItemRegistry,
   createDefaultLanguageRegistry,
   createStarterCrimsonCryptPack,
+  decodePackEntriesJson,
+  getSessionPackId,
   HomebrewPackSchema,
   type BackgroundRegistry,
   type CharacterSheet,
@@ -14,7 +16,6 @@ import {
   type LanguageRegistry,
 } from "@engine";
 import { TABLE_IDS } from "@/infrastructure/appwrite/schema";
-import { safeJsonParse } from "@/server/campaigns/serializers";
 
 type EngineRegistries = ReturnType<typeof createDefaultEngineRegistries>;
 
@@ -47,18 +48,29 @@ export async function loadCampaignHomebrewRegistries(params: {
   tablesDB: TablesDB;
   databaseId: string;
   enabledPackIds: readonly string[];
-}): Promise<CampaignHomebrewRegistries> {
+  campaignId?: string;
+}): Promise<CampaignHomebrewRegistries & { sessionPack: HomebrewPack | null }> {
   const items = createDefaultItemRegistry();
   const engine = createDefaultEngineRegistries();
   const languages = createDefaultLanguageRegistry();
   const backgrounds = createDefaultBackgroundRegistry();
   const loadedPacks: HomebrewPack[] = [];
+  let sessionPack: HomebrewPack | null = null;
 
-  if (params.enabledPackIds.length === 0) {
-    return { items, engine, languages, backgrounds, loadedPacks };
+  const sessionPackRowId = params.campaignId
+    ? getSessionPackId(params.campaignId)
+    : null;
+
+  const uniqueIds = Array.from(
+    new Set([
+      ...params.enabledPackIds.filter(Boolean),
+      ...(sessionPackRowId ? [sessionPackRowId] : []),
+    ])
+  );
+  if (uniqueIds.length === 0) {
+    return { items, engine, languages, backgrounds, loadedPacks, sessionPack };
   }
 
-  const uniqueIds = Array.from(new Set(params.enabledPackIds.filter(Boolean)));
   const starter = createStarterCrimsonCryptPack();
   const remainingIds: string[] = [];
 
@@ -82,26 +94,45 @@ export async function loadCampaignHomebrewRegistries(params: {
       )
     );
 
+    const parsedPacks: HomebrewPack[] = [];
     for (const res of settled) {
       if (res.status !== "fulfilled") continue;
       const row = res.value as unknown as HomebrewPackRow;
-      const entries = safeJsonParse<unknown[]>(row.entriesJson, []);
+      const decoded = decodePackEntriesJson(row.entriesJson);
       const parsed = HomebrewPackSchema.safeParse({
         id: row.$id,
         name: row.name,
         version: row.version || "1.0.0",
         author: row.author || "DM",
         description: row.description ?? "",
-        entries,
+        packType: decoded.packType,
+        basePackId: decoded.basePackId,
+        campaignId: decoded.campaignId,
+        entries: decoded.entries,
       });
       if (parsed.success) {
-        applyHomebrewPackToRegistries(parsed.data, { items, engine, languages, backgrounds });
-        loadedPacks.push(parsed.data);
+        parsedPacks.push(parsed.data);
+      }
+    }
+
+    // Orden determinista: primero packs base, luego expansiones, al final el pack de sesión.
+    const orderRank = (t: HomebrewPack["packType"]) =>
+      t === "base" ? 0 : t === "expansion" ? 1 : 2;
+    parsedPacks.sort((a, b) => orderRank(a.packType) - orderRank(b.packType));
+
+    for (const pack of parsedPacks) {
+      applyHomebrewPackToRegistries(pack, { items, engine, languages, backgrounds });
+      loadedPacks.push(pack);
+      if (
+        pack.packType === "session" &&
+        (!sessionPackRowId || pack.id === sessionPackRowId)
+      ) {
+        sessionPack = pack;
       }
     }
   }
 
-  return { items, engine, languages, backgrounds, loadedPacks };
+  return { items, engine, languages, backgrounds, loadedPacks, sessionPack };
 }
 
 function normalizeToken(value: string): string {

@@ -77,7 +77,7 @@ export function CampaignLobbyClient({ campaignId }: { campaignId: string }) {
   useEffect(() => {
     if (!user) return;
     void loadLobby();
-    void loadRemotePacks();
+    void loadRemotePacks(campaignId);
 
     const { realtime, databaseId } = getBrowserAppwrite();
     const manager = new CampaignRealtimeManager(realtime);
@@ -301,6 +301,7 @@ export function CampaignLobbyClient({ campaignId }: { campaignId: string }) {
               <CampaignDmSettingsPanel
                 campaign={campaign}
                 availablePacks={packs}
+                campaignCharacters={data.characters}
                 onUpdated={(next) => setData((prev) => (prev ? { ...prev, campaign: next } : prev))}
               />
             )}

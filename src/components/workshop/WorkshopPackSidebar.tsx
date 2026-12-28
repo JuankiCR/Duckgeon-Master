@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Download, Globe, Lock, Plus, Trash2, Upload } from "lucide-react";
+import { BookOpen, Copy, Download, Globe, Lock, Plus, Trash2, Upload } from "lucide-react";
+import { SRD_BASE_PACK_ID, type PackType } from "@engine";
 import type { WorkshopPackRecord } from "@/store/workshopStore";
 
 type PackFilter = "all" | "mine" | "community";
 
 interface WorkshopPackSidebarProps {
   packs: readonly WorkshopPackRecord[];
+  basePackOptions: ReadonlyArray<{ id: string; name: string }>;
   enabledPackIds: readonly string[];
   selectedPackId: string;
   isSignedIn: boolean;
@@ -18,6 +20,8 @@ interface WorkshopPackSidebarProps {
     version: string;
     description: string;
     isPublic: boolean;
+    packType: PackType;
+    basePackId: string | null;
   }) => Promise<{ ok: true; pack: WorkshopPackRecord } | { ok: false; error: string }>;
   onDuplicatePack: (packId: string) => Promise<void>;
   onDeletePack: (packId: string) => Promise<void>;
@@ -38,6 +42,8 @@ export function WorkshopPackSidebar(p: WorkshopPackSidebarProps) {
   const [newVersion, setNewVersion] = useState("1.0.0");
   const [newDesc, setNewDesc] = useState("");
   const [newPublic, setNewPublic] = useState(true);
+  const [newType, setNewType] = useState<PackType>("expansion");
+  const [newBaseId, setNewBaseId] = useState<string>(SRD_BASE_PACK_ID);
   const [createErr, setCreateErr] = useState<string | null>(null);
 
   const [jsonInput, setJsonInput] = useState("");
@@ -61,6 +67,8 @@ export function WorkshopPackSidebar(p: WorkshopPackSidebarProps) {
       version: newVersion,
       description: newDesc,
       isPublic: newPublic,
+      packType: newType,
+      basePackId: newType === "base" ? null : newBaseId,
     });
     setBusy(false);
     if (!res.ok) {
@@ -71,6 +79,8 @@ export function WorkshopPackSidebar(p: WorkshopPackSidebarProps) {
     setNewVersion("1.0.0");
     setNewDesc("");
     setNewPublic(true);
+    setNewType("expansion");
+    setNewBaseId(SRD_BASE_PACK_ID);
     setCreating(false);
   };
 
@@ -135,6 +145,33 @@ export function WorkshopPackSidebar(p: WorkshopPackSidebarProps) {
               placeholder="Descripción breve del pack..."
               className="w-full rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-white outline-none focus:border-amber-500"
             />
+            <div className="grid grid-cols-2 gap-2">
+              <select
+                value={newType}
+                onChange={(e) => setNewType(e.target.value as PackType)}
+                className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-white outline-none focus:border-amber-500"
+              >
+                <option value="expansion">Expansión</option>
+                <option value="base">Base (raíz)</option>
+              </select>
+              {newType === "expansion" ? (
+                <select
+                  value={newBaseId}
+                  onChange={(e) => setNewBaseId(e.target.value)}
+                  className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-white outline-none focus:border-amber-500"
+                >
+                  {p.basePackOptions.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="flex items-center text-[10px] text-sky-300">
+                  Pack raíz independiente
+                </span>
+              )}
+            </div>
             {!p.isSignedIn && (
               <p className="text-[10px] text-amber-300">
                 Sin sesión: se guardará solo localmente en este navegador.
@@ -175,6 +212,22 @@ export function WorkshopPackSidebar(p: WorkshopPackSidebarProps) {
           ))}
         </div>
 
+        <button
+          type="button"
+          onClick={() => p.onSelectPack(SRD_BASE_PACK_ID)}
+          className={`mb-2.5 flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
+            p.selectedPackId === SRD_BASE_PACK_ID
+              ? "border-sky-400/70 bg-sky-500/15 text-sky-100"
+              : "border-slate-800 bg-slate-950/60 text-sky-300 hover:border-sky-500/40"
+          }`}
+        >
+          <BookOpen className="h-3.5 w-3.5 shrink-0" />
+          <div className="min-w-0">
+            <p className="truncate font-semibold">Catálogo Base SRD 5.1 ES</p>
+            <p className="text-[10px] text-slate-400">15 condiciones, visión, climas e idiomas</p>
+          </div>
+        </button>
+
         <div className="flex flex-col gap-2.5">
           {filteredPacks.length === 0 && (
             <p className="py-3 text-center text-xs text-slate-500">
@@ -185,6 +238,18 @@ export function WorkshopPackSidebar(p: WorkshopPackSidebarProps) {
             const enabled = p.enabledPackIds.includes(pack.id);
             const active = p.selectedPackId === pack.id;
             const canDelete = Boolean(pack.isOwner || (!p.isSignedIn && !pack.isStarter));
+            const kindLabel =
+              pack.packType === "base"
+                ? "Base"
+                : pack.packType === "session"
+                  ? "Sesión"
+                  : "Expansión";
+            const kindCls =
+              pack.packType === "base"
+                ? "bg-sky-500/15 text-sky-200 border border-sky-500/30"
+                : pack.packType === "session"
+                  ? "bg-purple-500/15 text-purple-200 border border-purple-500/30"
+                  : "bg-slate-800 text-slate-300";
             return (
               <div
                 key={pack.id}
@@ -209,6 +274,9 @@ export function WorkshopPackSidebar(p: WorkshopPackSidebarProps) {
                         }`}
                       >
                         {pack.isStarter ? "Oficial" : pack.isOwner ? "Mío" : "Comunidad"}
+                      </span>
+                      <span className={`rounded px-1.5 py-0.5 font-medium ${kindCls}`}>
+                        {kindLabel}
                       </span>
                       <span className="inline-flex items-center gap-0.5 text-slate-400">
                         {pack.isPublic ? <Globe className="h-2.5 w-2.5" /> : <Lock className="h-2.5 w-2.5" />}

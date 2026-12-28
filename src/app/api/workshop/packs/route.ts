@@ -3,7 +3,11 @@ import { Query } from "node-appwrite";
 import { z } from "zod";
 import {
   createStarterCrimsonCryptPack,
+  decodePackEntriesJson,
+  encodePackEntriesJson,
+  getSessionPackId,
   HomebrewPackSchema,
+  SRD_BASE_PACK_ID,
   type HomebrewPack,
 } from "@engine";
 import { TABLE_IDS } from "@/infrastructure/appwrite/schema";
@@ -13,7 +17,7 @@ import {
   requireAuthUser,
   unauthorizedJson,
 } from "@/server/auth/requireAuth";
-import { deserializeCampaign, safeJsonParse, type CampaignRow } from "@/server/campaigns/serializers";
+import { deserializeCampaign, type CampaignRow } from "@/server/campaigns/serializers";
 
 export interface WorkshopPackApiRecord extends HomebrewPack {
   ownerUserId?: string;
@@ -46,20 +50,23 @@ function toRowId(packId: string): string {
 }
 
 function deserializePack(row: PackRow, viewerUserId: string): WorkshopPackApiRecord | null {
-  const entries = safeJsonParse<unknown[]>(row.entriesJson, []);
+  const decoded = decodePackEntriesJson(row.entriesJson);
   const parsed = HomebrewPackSchema.safeParse({
     id: row.$id,
     name: row.name,
     version: row.version || "1.0.0",
     author: row.author || "DM",
     description: row.description ?? "",
-    entries,
+    packType: decoded.packType,
+    basePackId: decoded.basePackId,
+    campaignId: decoded.campaignId,
+    entries: decoded.entries,
   });
   if (!parsed.success) return null;
   return {
     ...parsed.data,
     ownerUserId: row.ownerUserId,
-    isPublic: Boolean(row.isPublic),
+    isPublic: parsed.data.packType === "session" ? false : Boolean(row.isPublic),
     isOwner: row.ownerUserId === viewerUserId,
     isStarter: false,
   };
@@ -68,6 +75,9 @@ function deserializePack(row: PackRow, viewerUserId: string): WorkshopPackApiRec
 export async function GET(request: Request) {
   try {
     const user = await requireAuthUser(request);
+    const { searchParams } = new URL(request.url);
+    const requestedCampaignId = searchParams.get("campaignId")?.trim() || null;
+
     const { tablesDB, databaseId } = getAdminAppwrite();
     const [packsRes, campsRes] = await Promise.all([
       tablesDB.listRows({
@@ -82,10 +92,13 @@ export async function GET(request: Request) {
       }),
     ]);
 
+    const memberCampaignIds = new Set<string>();
     const memberCampaignPackIds = new Set<string>();
     for (const rawCamp of campsRes.rows as unknown as CampaignRow[]) {
       const camp = deserializeCampaign(rawCamp, user.id);
       if (camp.dmUserId === user.id || camp.memberUserIds.includes(user.id)) {
+        memberCampaignIds.add(camp.id);
+        memberCampaignPackIds.add(getSessionPackId(camp.id));
         for (const pid of camp.enabledPackIds) {
           memberCampaignPackIds.add(toRowId(pid));
           memberCampaignPackIds.add(pid);
@@ -94,14 +107,29 @@ export async function GET(request: Request) {
     }
 
     const dbPacks = (packsRes.rows as unknown as PackRow[])
-      .filter(
-        (r) =>
-          r.isPublic ||
-          r.ownerUserId === user.id ||
-          memberCampaignPackIds.has(r.$id)
-      )
       .map((r) => deserializePack(r, user.id))
-      .filter((p): p is WorkshopPackApiRecord => Boolean(p));
+      .filter((p): p is WorkshopPackApiRecord => {
+        if (!p) return false;
+        if (p.packType === "session") {
+          if (requestedCampaignId) {
+            return (
+              (p.campaignId === requestedCampaignId ||
+                p.id === getSessionPackId(requestedCampaignId)) &&
+              memberCampaignIds.has(requestedCampaignId)
+            );
+          }
+          return (
+            p.ownerUserId === user.id ||
+            (Boolean(p.campaignId) && memberCampaignIds.has(p.campaignId!)) ||
+            memberCampaignPackIds.has(p.id)
+          );
+        }
+        return (
+          p.isPublic ||
+          p.ownerUserId === user.id ||
+          memberCampaignPackIds.has(p.id)
+        );
+      });
 
     const starter = createStarterCrimsonCryptPack();
     const starterRecord: WorkshopPackApiRecord = {
@@ -139,17 +167,47 @@ export async function POST(request: Request) {
     }
 
     const { tablesDB, databaseId } = getAdminAppwrite();
-    const rowId = toRowId(parsed.data.id);
+    const packType = parsed.data.packType ?? "expansion";
+    let rowId = toRowId(parsed.data.id);
     const starterId = toRowId(createStarterCrimsonCryptPack().id);
 
-    if (rowId === starterId) {
+    if (rowId === starterId || rowId === SRD_BASE_PACK_ID) {
       return NextResponse.json(
         {
           error:
-            "El pack oficial de ejemplo es de solo lectura. Duplícalo para crear tu propia versión.",
+            "El pack oficial es de solo lectura. Duplícalo para crear tu propia versión.",
         },
         { status: 403 }
       );
+    }
+
+    let basePackId: string | null =
+      packType === "base" ? null : (parsed.data.basePackId ?? SRD_BASE_PACK_ID);
+    let campaignId: string | null = null;
+    let isPublic = parsed.data.isPublic ?? true;
+
+    if (packType === "session") {
+      campaignId = parsed.data.campaignId?.trim() || null;
+      if (!campaignId) {
+        return NextResponse.json(
+          { error: "Un Pack de Sesión requiere campaignId." },
+          { status: 400 }
+        );
+      }
+      const campRow = (await tablesDB.getRow({
+        databaseId,
+        tableId: TABLE_IDS.campaigns,
+        rowId: campaignId,
+      })) as unknown as CampaignRow;
+      if (campRow.dmUserId !== user.id) {
+        return NextResponse.json(
+          { error: "Solo el DM de la campaña puede editar su Pack de Sesión." },
+          { status: 403 }
+        );
+      }
+      rowId = getSessionPackId(campaignId);
+      isPublic = false;
+      basePackId = parsed.data.basePackId ?? SRD_BASE_PACK_ID;
     }
 
     let existing: PackRow | null = null;
@@ -173,8 +231,16 @@ export async function POST(request: Request) {
       );
     }
 
-    const isPublic = parsed.data.isPublic ?? existing?.isPublic ?? true;
+    if (packType !== "session") {
+      isPublic = parsed.data.isPublic ?? existing?.isPublic ?? true;
+    }
     const author = (parsed.data.author || user.name || "DM").slice(0, 120);
+    const encodedEntriesJson = encodePackEntriesJson({
+      packType,
+      basePackId,
+      campaignId,
+      entries: parsed.data.entries,
+    });
 
     await tablesDB.upsertRow({
       databaseId,
@@ -186,7 +252,7 @@ export async function POST(request: Request) {
         version: parsed.data.version.slice(0, 32),
         author,
         description: parsed.data.description,
-        entriesJson: JSON.stringify(parsed.data.entries),
+        entriesJson: encodedEntriesJson,
         isPublic,
       },
     });
@@ -197,6 +263,9 @@ export async function POST(request: Request) {
       version: parsed.data.version.slice(0, 32),
       author,
       description: parsed.data.description,
+      packType,
+      basePackId,
+      campaignId,
       entries: parsed.data.entries,
       ownerUserId: user.id,
       isPublic,

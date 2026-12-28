@@ -8,8 +8,10 @@ import {
   parseHomebrewPackJson,
   removeHomebrewPackFromRegistries,
   serializeHomebrewPack,
+  SRD_BASE_PACK_ID,
   type HomebrewEntry,
   type HomebrewPack,
+  type PackType,
   type WorkshopRegistryTargets,
 } from "@engine";
 import { authFetch } from "@/infrastructure/appwrite/authFetch";
@@ -161,8 +163,11 @@ async function persistPackRemote(
         version: pack.version,
         author: pack.author,
         description: pack.description,
+        packType: pack.packType ?? "expansion",
+        basePackId: pack.packType === "base" ? null : (pack.basePackId ?? SRD_BASE_PACK_ID),
+        campaignId: pack.packType === "session" ? (pack.campaignId ?? null) : null,
         entries: pack.entries,
-        isPublic: pack.isPublic ?? true,
+        isPublic: pack.packType === "session" ? false : (pack.isPublic ?? true),
       }),
     });
     const json = (await res.json().catch(() => ({}))) as {
@@ -197,7 +202,8 @@ export interface WorkshopStoreState {
   clearSyncError: () => void;
   selectPack: (packId: string) => void;
   togglePack: (packId: string) => void;
-  loadRemotePacks: () => Promise<void>;
+  loadRemotePacks: (campaignId?: string) => Promise<void>;
+  upsertPackRecord: (pack: WorkshopPackRecord) => void;
   syncCampaignPacks: (
     campaignEnabledPackIds: readonly string[],
     extraPacks?: readonly HomebrewPack[]
@@ -207,10 +213,19 @@ export interface WorkshopStoreState {
     version?: string;
     description?: string;
     isPublic?: boolean;
+    packType?: PackType;
+    basePackId?: string | null;
   }) => Promise<{ ok: true; pack: WorkshopPackRecord } | { ok: false; error: string }>;
   updatePackMeta: (
     packId: string,
-    patch: { name: string; version: string; description: string; isPublic: boolean }
+    patch: {
+      name: string;
+      version: string;
+      description: string;
+      isPublic: boolean;
+      packType?: PackType;
+      basePackId?: string | null;
+    }
   ) => Promise<{ ok: true; pack: WorkshopPackRecord } | { ok: false; error: string }>;
   duplicatePack: (
     sourcePackId: string
@@ -265,10 +280,24 @@ export const useWorkshopStore = create<WorkshopStoreState>((set, get) => ({
     set({ packs: nextPacks, enabledPackIds: nextEnabled });
   },
 
-  loadRemotePacks: async () => {
+  upsertPackRecord: (pack) => {
+    const { packs: prevPacks, enabledPackIds: prevEnabled } = get();
+    const nextPacks = prevPacks.some((p) => p.id === pack.id)
+      ? prevPacks.map((p) => (p.id === pack.id ? pack : p))
+      : [pack, ...prevPacks];
+    const nextEnabled = Array.from(new Set([...prevEnabled, pack.id]));
+    reconcileRegistries(prevPacks, prevEnabled, nextPacks, nextEnabled);
+    saveToLocal(nextPacks);
+    set({ packs: nextPacks, enabledPackIds: nextEnabled });
+  },
+
+  loadRemotePacks: async (campaignId) => {
     set({ loadingRemote: true, syncError: null });
     try {
-      const res = await authFetch("/api/workshop/packs");
+      const url = campaignId
+        ? `/api/workshop/packs?campaignId=${encodeURIComponent(campaignId)}`
+        : "/api/workshop/packs";
+      const res = await authFetch(url);
       if (!res.ok) return;
       const data = (await res.json()) as { packs?: WorkshopPackRecord[] };
       if (!data.packs || data.packs.length === 0) return;
@@ -311,12 +340,16 @@ export const useWorkshopStore = create<WorkshopStoreState>((set, get) => ({
     if (cleanName.length < 2) {
       return { ok: false, error: "Escribe un nombre de al menos 2 caracteres." };
     }
+    const packType: PackType = input.packType ?? "expansion";
     const draft: WorkshopPackRecord = {
       id: makeUniquePackId(cleanName),
       name: cleanName,
       version: input.version?.trim() || "1.0.0",
       author: "DM",
       description: input.description?.trim() ?? "",
+      packType,
+      basePackId: packType === "base" ? null : (input.basePackId ?? SRD_BASE_PACK_ID),
+      campaignId: null,
       entries: [],
       isPublic: input.isPublic ?? true,
       isOwner: true,
@@ -350,12 +383,20 @@ export const useWorkshopStore = create<WorkshopStoreState>((set, get) => ({
     if (current.isStarter) {
       return { ok: false, error: "El pack oficial es de solo lectura. Duplícalo para editarlo." };
     }
+    const nextType: PackType = patch.packType ?? current.packType ?? "expansion";
     const updated: WorkshopPackRecord = {
       ...current,
       name: patch.name.trim() || current.name,
       version: patch.version.trim() || current.version,
       description: patch.description.trim(),
-      isPublic: patch.isPublic,
+      isPublic: nextType === "session" ? false : patch.isPublic,
+      packType: nextType,
+      basePackId:
+        nextType === "base"
+          ? null
+          : patch.basePackId !== undefined
+            ? (patch.basePackId || SRD_BASE_PACK_ID)
+            : (current.basePackId ?? SRD_BASE_PACK_ID),
     };
     const saved = await persistPackRemote(updated);
     if (!saved.ok && !saved.unauthorized) {
@@ -386,6 +427,9 @@ export const useWorkshopStore = create<WorkshopStoreState>((set, get) => ({
       version: source.version || "1.0.0",
       author: "DM",
       description: source.description,
+      packType: source.packType === "base" ? "base" : "expansion",
+      basePackId: source.packType === "base" ? null : (source.basePackId ?? SRD_BASE_PACK_ID),
+      campaignId: null,
       entries: source.entries.map((e) => ({ ...e })),
       isPublic: false,
       isOwner: true,

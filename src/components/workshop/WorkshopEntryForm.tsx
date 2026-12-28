@@ -10,6 +10,7 @@ import {
   type HomebrewEntry,
   type ItemCategory,
   type ItemDefinition,
+  type SelectableConditionGroups,
   type StatusEffectDefinition,
 } from "@engine";
 import { buildWorkshopEntry } from "./buildWorkshopEntry";
@@ -48,6 +49,7 @@ const INPUT_CLS =
 
 export function WorkshopEntryForm(props: {
   editingEntry?: HomebrewEntry | null;
+  conditionGroups?: SelectableConditionGroups;
   onCancelEdit?: () => void;
   onSave: (
     entry: HomebrewEntry,
@@ -298,7 +300,11 @@ export function WorkshopEntryForm(props: {
               <input type="checkbox" checked={itemRequiresAttunement} onChange={(e) => setItemRequiresAttunement(e.target.checked)} className="accent-purple-500" />
               Requiere sintonización (Attunement)
             </label>
-            <ItemExtraModifiersEditor modifiers={itemExtraModifiers} onChange={setItemExtraModifiers} />
+            <ItemExtraModifiersEditor
+              modifiers={itemExtraModifiers}
+              conditionGroups={props.conditionGroups}
+              onChange={setItemExtraModifiers}
+            />
           </>
         )}
 
@@ -329,7 +335,11 @@ export function WorkshopEntryForm(props: {
               <input type="checkbox" checked={attackDisadv} onChange={(e) => setAttackDisadv(e.target.checked)} className="accent-amber-500" />
               Desventaja permanente en ataques (déjalo desmarcado si solo aplica al fallar una salvación de turno)
             </label>
-            <StatusTriggersEditor triggers={effectTriggers} onChange={setEffectTriggers} />
+            <StatusTriggersEditor
+              triggers={effectTriggers}
+              conditionGroups={props.conditionGroups}
+              onChange={setEffectTriggers}
+            />
           </>
         )}
 

@@ -13,6 +13,7 @@ import { AoeCastTray } from "./AoeCastTray";
 import { CombatEndRewardsModal } from "./CombatEndRewardsModal";
 import { CombatRollTray } from "./CombatRollTray";
 import { InitiativeRollTray } from "./InitiativeRollTray";
+import { PlayerPromptTray } from "./PlayerPromptTray";
 import { runTokenEffectTriggers } from "./triggerRuntime";
 import type { VttSyncAction } from "./useCampaignVttSync";
 
@@ -392,6 +393,7 @@ export function VttCanvasHost({
       )}
 
       <InitiativeRollTray onSyncAction={onSyncAction} />
+      <PlayerPromptTray onSyncAction={onSyncAction} />
       <CombatRollTray onSyncAction={onSyncAction} />
       <AoeCastTray onSyncAction={onSyncAction} />
       <CombatEndRewardsModal onSyncAction={onSyncAction} />

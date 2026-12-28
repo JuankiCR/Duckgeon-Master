@@ -8,6 +8,7 @@ import {
   getAbilityModifier,
   getSaveBonusForCheck,
   resolveAoeEffect,
+  rollDiceFormula,
   type AbilityKey,
   type CharacterSheet,
   type Chest,
@@ -15,8 +16,10 @@ import {
 } from "@engine";
 import { SHARED_ITEM_REGISTRY, useEconomyStore } from "@/store/economyStore";
 import { useMapStore } from "@/store/mapStore";
+import { usePromptsStore } from "@/store/promptsStore";
 import { useSessionHudStore } from "@/store/sessionHudStore";
 import { SHARED_BACKGROUND_REGISTRY } from "@/store/workshopStore";
+import { runTokenConcentrationPrompt } from "./triggerRuntime";
 import { VTT_ENGINE_REGISTRIES } from "./useBattlemapDerivedState";
 import type { VttSyncAction } from "./useCampaignVttSync";
 
@@ -108,50 +111,100 @@ export function AoeCastTray({ onSyncAction }: AoeCastTrayProps) {
       return;
     }
 
-    const res = resolveAoeEffect({
-      name: spellName.trim() || "Onda de área",
-      damageFormula: damageFormula.trim() || "3d6",
-      damageType,
-      saveDc: Math.max(1, Math.min(30, Math.round(saveDc) || 13)),
-      halfOnSave,
-      policy: mortalityPolicy,
-      targets: targets.map((t) => {
-        const sheet = sheets.find(
-          (s) => s.id === t.id || `tok-${s.id}`.slice(0, 36) === t.id
-        );
-        const scene = useMapStore.getState().scenes.find((s) => s.id === activeSceneId);
-        const derived =
-          sheet && scene
-            ? deriveEffectiveCharacterStats(
-                sheet,
-                SHARED_ITEM_REGISTRY,
-                VTT_ENGINE_REGISTRIES,
-                { lighting: scene.lighting, weather: VTT_ENGINE_REGISTRIES.weathers.get(scene.weatherId) },
-                SHARED_BACKGROUND_REGISTRY
-              )
-            : undefined;
-        const extraSave = derived
-          ? getSaveBonusForCheck(derived.evaluatedModifiers, { ability: saveAbility })
-          : 0;
-        return {
-          id: t.id,
-          name: t.name,
-          saveBonus: (sheet ? getAbilityModifier(sheet.abilities[saveAbility]) : 0) + extraSave,
-          currentHp: t.currentHp,
-          maxHp: t.maxHp,
-          mortalityState: t.mortalityState,
-          deathSaves: t.deathSaves,
-          concentratingOn: t.concentratingOn,
-          instantDeathAtZeroHp: t.entityType === "monster",
-        };
-      }),
-    });
+    const dc = Math.max(1, Math.min(30, Math.round(saveDc) || 13));
+    const formula = damageFormula.trim() || "3d6";
+    const name = spellName.trim() || "Onda de área";
+    const autoResolve = usePromptsStore.getState().autoResolvePlayerSaves;
+    const canPromptPlayers = Boolean(activeCampaignId && onSyncAction && !autoResolve);
+
+    const playerPromptTargets = canPromptPlayers
+      ? targets.filter((t) => {
+          if (t.entityType !== "character") return false;
+          const sheet = sheets.find((s) => s.id === t.id || `tok-${s.id}`.slice(0, 36) === t.id);
+          return Boolean(sheet?.userId);
+        })
+      : [];
+    const promptTargetIds = new Set(playerPromptTargets.map((t) => t.id));
+    const instantTargets = targets.filter((t) => !promptTargetIds.has(t.id));
+
+    const parts: string[] = [];
+    const baseRoll = rollDiceFormula(formula);
+
+    if (playerPromptTargets.length > 0 && onSyncAction) {
+      void onSyncAction({
+        type: "create_player_prompts",
+        prompts: playerPromptTargets.map((t) => {
+          const sheet = sheets.find((s) => s.id === t.id || `tok-${s.id}`.slice(0, 36) === t.id)!;
+          return {
+            targetUserId: sheet.userId,
+            promptType: "aoe_save" as const,
+            payload: {
+              title: `AoE: ${name}`,
+              reason: `Tirada de salvación en área (${formula} ${damageType}, daño base ${baseRoll.total}${halfOnSave ? ", mitad si salva" : ""}).`,
+              targetCharacterId: sheet.id,
+              targetTokenId: t.id,
+              targetName: t.name,
+              ability: saveAbility,
+              dc,
+              hideDc: false,
+              rollMode: "normal" as const,
+              preRolledBaseDamage: baseRoll.total,
+              onFailDamageType: damageType,
+              halfDamageOnSave: halfOnSave,
+              negateDamageOnSave: !halfOnSave,
+              sourceSpellName: name,
+            },
+          };
+        }),
+      }).catch(() => undefined);
+      parts.push(`${playerPromptTargets.length} PJ(s) con salvación pendiente`);
+    }
+
+    const res = instantTargets.length > 0
+      ? resolveAoeEffect({
+          name,
+          damageFormula: formula,
+          damageType,
+          saveDc: dc,
+          halfOnSave,
+          policy: mortalityPolicy,
+          targets: instantTargets.map((t) => {
+            const sheet = sheets.find(
+              (s) => s.id === t.id || `tok-${s.id}`.slice(0, 36) === t.id
+            );
+            const scene = useMapStore.getState().scenes.find((s) => s.id === activeSceneId);
+            const derived =
+              sheet && scene
+                ? deriveEffectiveCharacterStats(
+                    sheet,
+                    SHARED_ITEM_REGISTRY,
+                    VTT_ENGINE_REGISTRIES,
+                    { lighting: scene.lighting, weather: VTT_ENGINE_REGISTRIES.weathers.get(scene.weatherId) },
+                    SHARED_BACKGROUND_REGISTRY
+                  )
+                : undefined;
+            const extraSave = derived
+              ? getSaveBonusForCheck(derived.evaluatedModifiers, { ability: saveAbility })
+              : 0;
+            return {
+              id: t.id,
+              name: t.name,
+              saveBonus: (sheet ? getAbilityModifier(sheet.abilities[saveAbility]) : 0) + extraSave,
+              currentHp: t.currentHp,
+              maxHp: t.maxHp,
+              mortalityState: t.mortalityState,
+              deathSaves: t.deathSaves,
+              concentratingOn: canPromptPlayers && t.entityType === "character" ? null : t.concentratingOn,
+              instantDeathAtZeroHp: t.entityType === "monster",
+            };
+          }),
+        })
+      : { name, baseBreakdown: baseRoll.breakdown, baseDamage: baseRoll.total, results: [] };
 
     if (caster && turnEconomy?.tokenId === caster.id) {
       spendTurnResource("action");
     }
 
-    const parts: string[] = [];
     for (const r of res.results) {
       const target = targets.find((t) => t.id === r.targetId);
       if (!target) continue;
@@ -164,13 +217,25 @@ export function AoeCastTray({ onSyncAction }: AoeCastTrayProps) {
         text: `${r.saved ? "Salva " : ""}-${r.damage.hpDamage}`,
       });
       parts.push(
-        `${target.name}: ${r.saved ? "salva" : "falla"} (${r.saveTotal} vs CD ${saveDc}) -${r.damage.hpDamage} PG`
+        `${target.name}: ${r.saved ? "salva" : "falla"} (${r.saveTotal} vs CD ${dc}) -${r.damage.hpDamage} PG`
       );
       if (r.damage.concentrationCheck && !r.damage.concentrationCheck.maintained) {
         setTokenConcentration(target.id, null);
         if (onSyncAction) {
           void onSyncAction({ type: "set_concentration", tokenId: target.id, spellName: null }).catch(() => undefined);
         }
+      } else if (
+        !r.damage.concentrationCheck &&
+        target.concentratingOn &&
+        r.damage.hpDamage > 0 &&
+        r.damage.transition.state === "alive"
+      ) {
+        runTokenConcentrationPrompt({
+          token: target,
+          damageAmount: r.damage.hpDamage,
+          sourceLabel: name,
+          onSyncAction,
+        });
       }
       if (onSyncAction) {
         void onSyncAction({

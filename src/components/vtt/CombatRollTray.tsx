@@ -13,9 +13,10 @@ import {
 } from "@engine";
 import { useEconomyStore } from "@/store/economyStore";
 import { useMapStore } from "@/store/mapStore";
+import { usePromptsStore } from "@/store/promptsStore";
 import { useSessionHudStore } from "@/store/sessionHudStore";
 import { PolyDieFace } from "./PolyDieFace";
-import { runTokenEffectTriggers } from "./triggerRuntime";
+import { runTokenConcentrationPrompt, runTokenEffectTriggers } from "./triggerRuntime";
 import { VTT_ENGINE_REGISTRIES } from "./useBattlemapDerivedState";
 import type { VttSyncAction } from "./useCampaignVttSync";
 
@@ -133,6 +134,18 @@ export function CombatRollTray({ onSyncAction }: CombatRollTrayProps) {
           if (onSyncAction) {
             void onSyncAction({ type: "set_concentration", tokenId: target.id, spellName: null }).catch(() => undefined);
           }
+        } else if (
+          !res.damage.concentrationCheck &&
+          target.concentratingOn &&
+          res.damage.hpDamage > 0 &&
+          res.damage.transition.state === "alive"
+        ) {
+          runTokenConcentrationPrompt({
+            token: target,
+            damageAmount: res.damage.hpDamage,
+            sourceLabel: `${actor.name} (${pendingRoll.slot.label})`,
+            onSyncAction,
+          });
         }
         if (onSyncAction) {
           void onSyncAction({
@@ -258,11 +271,17 @@ export function CombatRollTray({ onSyncAction }: CombatRollTrayProps) {
       defenderMaxHp: target.maxHp,
       defenderMortalityState: target.mortalityState,
       defenderDeathSaves: target.deathSaves,
-      defenderConcentratingOn: target.concentratingOn,
+      defenderConcentratingOn:
+        target.entityType === "character" &&
+        activeCampaignId &&
+        onSyncAction &&
+        !usePromptsStore.getState().autoResolvePlayerSaves
+          ? null
+          : target.concentratingOn,
       instantDeathAtZeroHp: target.entityType === "monster",
       policy: mortalityPolicy,
     });
-  }, [pendingRoll, actor, target, turnEconomy, mortalityPolicy]);
+  }, [pendingRoll, actor, target, turnEconomy, mortalityPolicy, activeCampaignId, onSyncAction]);
 
   const runDamagePhase = useCallback(
     (res: ResolveAttackResult) => {

@@ -2,22 +2,33 @@
 
 import { useEffect, useState } from "react";
 import { Copy, Globe, Lock, Pencil, Save, X } from "lucide-react";
+import { SRD_BASE_PACK_ID, type PackType } from "@engine";
 import type { WorkshopPackRecord } from "@/store/workshopStore";
+
+const PACK_TYPE_META: Record<PackType, { label: string; cls: string }> = {
+  base: { label: "Pack Base", cls: "border-sky-500/40 bg-sky-500/15 text-sky-200" },
+  expansion: { label: "Expansión", cls: "border-amber-500/40 bg-amber-500/15 text-amber-200" },
+  session: { label: "Pack de Sesión", cls: "border-purple-500/40 bg-purple-500/15 text-purple-200" },
+};
 
 interface WorkshopPackHeaderProps {
   pack: WorkshopPackRecord;
+  basePackOptions: ReadonlyArray<{ id: string; name: string }>;
   canEdit: boolean;
   onUpdateMeta: (patch: {
     name: string;
     version: string;
     description: string;
     isPublic: boolean;
+    packType?: PackType;
+    basePackId?: string | null;
   }) => Promise<{ ok: true } | { ok: false; error: string }>;
   onDuplicate: () => Promise<void>;
 }
 
 export function WorkshopPackHeader({
   pack,
+  basePackOptions,
   canEdit,
   onUpdateMeta,
   onDuplicate,
@@ -28,6 +39,8 @@ export function WorkshopPackHeader({
   const [version, setVersion] = useState(pack.version);
   const [description, setDescription] = useState(pack.description);
   const [isPublic, setIsPublic] = useState(Boolean(pack.isPublic));
+  const [packType, setPackType] = useState<PackType>(pack.packType ?? "expansion");
+  const [basePackId, setBasePackId] = useState<string>(pack.basePackId ?? SRD_BASE_PACK_ID);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
@@ -36,8 +49,16 @@ export function WorkshopPackHeader({
     setVersion(pack.version);
     setDescription(pack.description);
     setIsPublic(Boolean(pack.isPublic));
+    setPackType(pack.packType ?? "expansion");
+    setBasePackId(pack.basePackId ?? SRD_BASE_PACK_ID);
     setErr(null);
-  }, [pack.id, pack.name, pack.version, pack.description, pack.isPublic]);
+  }, [pack.id, pack.name, pack.version, pack.description, pack.isPublic, pack.packType, pack.basePackId]);
+
+  const resolvedType: PackType = pack.packType ?? "expansion";
+  const typeMeta = PACK_TYPE_META[resolvedType];
+  const baseName =
+    basePackOptions.find((b) => b.id === (pack.basePackId ?? SRD_BASE_PACK_ID))?.name ??
+    "SRD 5.1 ES Oficial";
 
   const handleSave = async () => {
     if (name.trim().length < 2) {
@@ -50,7 +71,9 @@ export function WorkshopPackHeader({
       name: name.trim(),
       version: version.trim() || "1.0.0",
       description: description.trim(),
-      isPublic,
+      isPublic: packType === "session" ? false : isPublic,
+      packType,
+      basePackId: packType === "base" ? null : basePackId,
     });
     setBusy(false);
     if (!res.ok) {
@@ -68,6 +91,9 @@ export function WorkshopPackHeader({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-bold text-white">{pack.name}</h2>
+                <span className={`rounded border px-2 py-0.5 text-[10px] font-semibold ${typeMeta.cls}`}>
+                  {typeMeta.label}
+                </span>
                 <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-[10px] text-slate-300">
                   v{pack.version}
                 </span>
@@ -78,6 +104,9 @@ export function WorkshopPackHeader({
               </div>
               <p className="mt-1 text-xs text-slate-400">
                 {pack.description || "Sin descripción."} · Autor: {pack.author || "DM"}
+                {resolvedType !== "base" && (
+                  <> · Extiende: <strong className="text-sky-300">{baseName}</strong></>
+                )}
               </p>
             </div>
 
@@ -132,11 +161,34 @@ export function WorkshopPackHeader({
               <span className="text-slate-400">Descripción</span>
               <textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white" />
             </label>
+            {pack.packType !== "session" && (
+              <>
+                <label className="space-y-1">
+                  <span className="text-slate-400">Tipo de pack</span>
+                  <select value={packType} onChange={(e) => setPackType(e.target.value as PackType)} className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white">
+                    <option value="expansion">Expansión</option>
+                    <option value="base">Base (raíz)</option>
+                  </select>
+                </label>
+                {packType === "expansion" && (
+                  <label className="space-y-1 sm:col-span-2">
+                    <span className="text-slate-400">Pack Base requerido</span>
+                    <select value={basePackId} onChange={(e) => setBasePackId(e.target.value)} className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white">
+                      {basePackOptions.map((b) => (
+                        <option key={b.id} value={b.id}>{b.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </>
+            )}
           </div>
-          <label className="flex cursor-pointer items-center gap-2 text-slate-300">
-            <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} className="accent-emerald-500" />
-            Público (otros DMs pueden verlo y clonarlo; privado solo lo ven tú y tus jugadores de campañas donde esté habilitado)
-          </label>
+          {pack.packType !== "session" && (
+            <label className="flex cursor-pointer items-center gap-2 text-slate-300">
+              <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} className="accent-emerald-500" />
+              Público (otros DMs pueden verlo y clonarlo; privado solo lo ven tú y tus jugadores de campañas donde esté habilitado)
+            </label>
+          )}
           {err && <p className="text-rose-300">{err}</p>}
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setEditing(false)} className="rounded border border-slate-700 bg-slate-900 px-3 py-1.5 text-slate-300">

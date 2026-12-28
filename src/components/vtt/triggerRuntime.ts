@@ -9,13 +9,69 @@ import {
   type Chest,
   type EffectTriggerEvent,
   type MemorialEntry,
+  type PlayerPromptKind,
+  type PlayerPromptPayload,
 } from "@engine";
 import { SHARED_ITEM_REGISTRY, useEconomyStore } from "@/store/economyStore";
-import { useMapStore } from "@/store/mapStore";
+import { useMapStore, type MapTokenState } from "@/store/mapStore";
+import { usePromptsStore } from "@/store/promptsStore";
 import { useSessionHudStore } from "@/store/sessionHudStore";
 import { SHARED_BACKGROUND_REGISTRY } from "@/store/workshopStore";
 import { VTT_ENGINE_REGISTRIES } from "./useBattlemapDerivedState";
 import type { VttSyncAction } from "./useCampaignVttSync";
+
+function findCharacterSheetForToken(token: MapTokenState): CharacterSheet | undefined {
+  const econState = useEconomyStore.getState();
+  return econState.sheets.find(
+    (s) => s.id === token.id || `tok-${s.id}`.slice(0, 36) === token.id
+  );
+}
+
+export function runTokenConcentrationPrompt(params: {
+  token: MapTokenState;
+  damageAmount: number;
+  sourceLabel: string;
+  onSyncAction?: (action: VttSyncAction) => Promise<unknown>;
+}): boolean {
+  const { token, damageAmount, sourceLabel, onSyncAction } = params;
+  const mapState = useMapStore.getState();
+  const autoResolve = usePromptsStore.getState().autoResolvePlayerSaves;
+  if (
+    !token.concentratingOn ||
+    damageAmount <= 0 ||
+    !mapState.activeCampaignId ||
+    !onSyncAction ||
+    autoResolve ||
+    token.entityType !== "character"
+  ) {
+    return false;
+  }
+  const sheet = findCharacterSheetForToken(token);
+  if (!sheet?.userId) return false;
+  const dc = Math.max(10, Math.floor(damageAmount / 2));
+  void onSyncAction({
+    type: "create_player_prompts",
+    prompts: [
+      {
+        targetUserId: sheet.userId,
+        promptType: "concentration_save",
+        payload: {
+          title: `Concentración: ${token.concentratingOn}`,
+          reason: `Recibió ${damageAmount} de daño (${sourceLabel}).`,
+          targetCharacterId: sheet.id,
+          targetTokenId: token.id,
+          targetName: token.name,
+          ability: "con",
+          dc,
+          hideDc: false,
+          rollMode: "normal",
+          sourceSpellName: token.concentratingOn,
+        },
+      },
+    ],
+  }).catch(() => undefined);
+  return true;
+}
 
 export function runTokenEffectTriggers(params: {
   event: EffectTriggerEvent;
@@ -25,8 +81,44 @@ export function runTokenEffectTriggers(params: {
   const { event, tokenId, onSyncAction } = params;
   const mapState = useMapStore.getState();
   const token = mapState.tokens.find((t) => t.id === tokenId);
+  if (!token) return;
+
+  const autoResolve = usePromptsStore.getState().autoResolvePlayerSaves;
+  const sheet = findCharacterSheetForToken(token);
+
+  // Disparador automático: salvación contra la muerte al inicio de turno
   if (
-    !token ||
+    event === "on_turn_start" &&
+    token.entityType === "character" &&
+    token.mortalityState === "dying" &&
+    mapState.activeCampaignId &&
+    onSyncAction &&
+    !autoResolve &&
+    sheet?.userId
+  ) {
+    void onSyncAction({
+      type: "create_player_prompts",
+      prompts: [
+        {
+          targetUserId: sheet.userId,
+          promptType: "death_save",
+          payload: {
+            title: "Salvación contra la muerte",
+            reason: `Es el turno de ${token.name} a 0 PG. Tira 1d20 natural (CD 10).`,
+            targetCharacterId: sheet.id,
+            targetTokenId: token.id,
+            targetName: token.name,
+            dc: 10,
+            hideDc: false,
+            rollMode: "normal",
+          },
+        },
+      ],
+    }).catch(() => undefined);
+    return;
+  }
+
+  if (
     token.currentHp <= 0 ||
     token.mortalityState === "dead" ||
     token.mortalityState === "permadead" ||
@@ -44,11 +136,66 @@ export function runTokenEffectTriggers(params: {
   );
   if (!hasMatchingTrigger) return;
 
+  // Separar triggers con salvación en PJs conectados → enviar como player_prompts
+  const canPromptPlayer = Boolean(
+    token.entityType === "character" &&
+      mapState.activeCampaignId &&
+      onSyncAction &&
+      !autoResolve &&
+      sheet?.userId
+  );
+
+  const promptsToSend: Array<{
+    targetUserId: string;
+    promptType: PlayerPromptKind;
+    payload: PlayerPromptPayload;
+  }> = [];
+  const effectsForLocalEval = canPromptPlayer
+    ? activeEffects.map((eff) => {
+        const remaining = [];
+        for (const trig of eff.triggers ?? []) {
+          if (trig.event === event && trig.saveAbility && trig.saveDc && sheet?.userId) {
+            promptsToSend.push({
+              targetUserId: sheet.userId,
+              promptType: "effect_trigger_save",
+              payload: {
+                title: `Salvación: ${eff.name}`,
+                reason:
+                  trig.note?.trim() ||
+                  eff.description ||
+                  `Supera la salvación de ${eff.name}.`,
+                targetCharacterId: sheet.id,
+                targetTokenId: token.id,
+                targetName: token.name,
+                ability: trig.saveAbility,
+                againstCondition: eff.id,
+                dc: trig.saveDc,
+                hideDc: false,
+                rollMode: "normal",
+                onFailDamageFormula: trig.damageFormula,
+                onFailDamageType: trig.damageType,
+                onFailAttackDisadvantageThisTurn: trig.applyAttackDisadvantageThisTurn,
+                onFailConditionId: trig.applyConditionId,
+                onSuccessRemoveEffectId: trig.endEffectOnSaveSuccess ? eff.id : undefined,
+                sourceEffectId: eff.id,
+              },
+            });
+          } else {
+            remaining.push(trig);
+          }
+        }
+        return { ...eff, triggers: remaining };
+      })
+    : activeEffects;
+
+  if (promptsToSend.length > 0 && onSyncAction) {
+    void onSyncAction({ type: "create_player_prompts", prompts: promptsToSend }).catch(
+      () => undefined
+    );
+  }
+
   const scene = mapState.scenes.find((s) => s.id === mapState.activeSceneId);
   const econState = useEconomyStore.getState();
-  const sheet = econState.sheets.find(
-    (s) => s.id === token.id || `tok-${s.id}`.slice(0, 36) === token.id
-  );
   const derived =
     sheet && scene
       ? deriveEffectiveCharacterStats(
@@ -66,7 +213,7 @@ export function runTokenEffectTriggers(params: {
   const res = evaluateEffectTriggers({
     event,
     actorName: token.name,
-    activeEffects,
+    activeEffects: effectsForLocalEval,
     abilities: sheet?.abilities,
     evaluatedModifiers: derived?.evaluatedModifiers,
   });
@@ -99,21 +246,29 @@ export function runTokenEffectTriggers(params: {
       }).catch(() => undefined);
     }
 
-    if (token.concentratingOn) {
-      const dc = Math.max(10, Math.floor(res.totalDamage / 2));
-      const conBonus = sheet ? Math.floor((sheet.abilities.con - 10) / 2) : 0;
-      const concRoll = rollD20({ modifier: conBonus });
-      if (concRoll.total < dc) {
-        mapState.setTokenConcentration(token.id, null);
-        res.logs.push(
-          `${token.name} pierde concentración en ${token.concentratingOn} (${concRoll.total} vs CD ${dc}).`
-        );
-        if (onSyncAction) {
-          void onSyncAction({
-            type: "set_concentration",
-            tokenId: token.id,
-            spellName: null,
-          }).catch(() => undefined);
+    if (token.concentratingOn && transition.state === "alive") {
+      const prompted = runTokenConcentrationPrompt({
+        token,
+        damageAmount: res.totalDamage,
+        sourceLabel: res.damageEntries.map((d) => d.effectName).join(", ") || "Efecto",
+        onSyncAction,
+      });
+      if (!prompted) {
+        const dc = Math.max(10, Math.floor(res.totalDamage / 2));
+        const conBonus = sheet ? Math.floor((sheet.abilities.con - 10) / 2) : 0;
+        const concRoll = rollD20({ modifier: conBonus });
+        if (concRoll.total < dc) {
+          mapState.setTokenConcentration(token.id, null);
+          res.logs.push(
+            `${token.name} pierde concentración en ${token.concentratingOn} (${concRoll.total} vs CD ${dc}).`
+          );
+          if (onSyncAction) {
+            void onSyncAction({
+              type: "set_concentration",
+              tokenId: token.id,
+              spellName: null,
+            }).catch(() => undefined);
+          }
         }
       }
     }
@@ -144,9 +299,14 @@ export function runTokenEffectTriggers(params: {
     }
   }
 
-  if (res.endedEffectIds.length > 0) {
+  if (res.endedEffectIds.length > 0 || res.appliedConditionIds.length > 0) {
     const endSet = new Set(res.endedEffectIds);
-    const nextIds = token.activeEffectIds.filter((id) => !endSet.has(id));
+    const nextIds = Array.from(
+      new Set([
+        ...token.activeEffectIds.filter((id) => !endSet.has(id)),
+        ...res.appliedConditionIds,
+      ])
+    );
     useMapStore.setState((state) => ({
       tokens: state.tokens.map((t) =>
         t.id === token.id ? { ...t, activeEffectIds: nextIds } : t

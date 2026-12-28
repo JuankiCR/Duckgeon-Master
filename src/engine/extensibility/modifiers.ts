@@ -84,6 +84,7 @@ export const EffectTriggerSchema = z.object({
   damageFormula: z.string().min(1).optional(),
   damageType: z.string().min(1).optional(),
   applyAttackDisadvantageThisTurn: z.boolean().optional(),
+  applyConditionId: z.string().min(1).optional(),
   endEffectOnSaveSuccess: z.boolean().optional(),
   suppressOnSaveSuccess: z.boolean().optional(),
   note: z.string().optional(),

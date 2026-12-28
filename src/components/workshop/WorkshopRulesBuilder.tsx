@@ -6,6 +6,7 @@ import type {
   AbilityShort,
   EffectTrigger,
   EffectTriggerEvent,
+  SelectableConditionGroups,
 } from "@engine";
 
 export type ItemExtraModifierDraft =
@@ -40,16 +41,69 @@ const EVENT_LABELS: Record<EffectTriggerEvent, string> = {
 const SMALL_INPUT =
   "rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-white outline-none focus:border-amber-500";
 
+function ConditionGroupedSelect(props: {
+  value: string;
+  onChange: (val: string) => void;
+  conditionGroups?: SelectableConditionGroups;
+  emptyLabel: string;
+  className?: string;
+}) {
+  const baseList = props.conditionGroups?.baseConditions ?? [];
+  const packList = props.conditionGroups?.packConditions ?? [];
+  const baseName = props.conditionGroups?.basePackName ?? "Pack Base (SRD 5.1)";
+  return (
+    <select
+      value={props.value}
+      onChange={(e) => props.onChange(e.target.value)}
+      className={props.className ?? SMALL_INPUT}
+    >
+      <option value="">{props.emptyLabel}</option>
+      {baseList.length > 0 && (
+        <optgroup label={baseName}>
+          {baseList.map((c) => (
+            <option key={`base-${c.id}`} value={c.id} title={c.description}>
+              {c.name}
+            </option>
+          ))}
+        </optgroup>
+      )}
+      {packList.length > 0 && (
+        <optgroup label="Estados de este pack">
+          {packList.map((c) => (
+            <option key={`pack-${c.id}`} value={c.id} title={c.description}>
+              {c.name}
+            </option>
+          ))}
+        </optgroup>
+      )}
+      <option value="__custom__">Otro (escribir ID)...</option>
+    </select>
+  );
+}
+
 export function ItemExtraModifiersEditor(props: {
   modifiers: readonly ItemExtraModifierDraft[];
+  conditionGroups?: SelectableConditionGroups;
   onChange: (next: ItemExtraModifierDraft[]) => void;
 }) {
   const [kind, setKind] = useState<"save_bonus" | "damage_trait">("save_bonus");
   const [saveValue, setSaveValue] = useState(1);
   const [saveAbility, setSaveAbility] = useState<string>("");
-  const [againstCondition, setAgainstCondition] = useState("");
+  const [condSelection, setCondSelection] = useState("");
+  const [customCondition, setCustomCondition] = useState("");
   const [traitMode, setTraitMode] = useState<"resistance" | "immunity">("resistance");
   const [damageType, setDamageType] = useState("fuego");
+
+  const resolvedCondition =
+    condSelection === "__custom__" ? customCondition.trim().toLowerCase() : condSelection.trim().toLowerCase();
+
+  const findConditionLabel = (id: string) => {
+    const all = [
+      ...(props.conditionGroups?.baseConditions ?? []),
+      ...(props.conditionGroups?.packConditions ?? []),
+    ];
+    return all.find((c) => c.id === id)?.name ?? id;
+  };
 
   const add = () => {
     if (kind === "save_bonus") {
@@ -60,12 +114,11 @@ export function ItemExtraModifiersEditor(props: {
           kind: "save_bonus",
           value: Math.round(saveValue),
           ...(saveAbility ? { ability: saveAbility as AbilityShort } : {}),
-          ...(againstCondition.trim()
-            ? { againstCondition: againstCondition.trim().toLowerCase() }
-            : {}),
+          ...(resolvedCondition ? { againstCondition: resolvedCondition } : {}),
         },
       ]);
-      setAgainstCondition("");
+      setCondSelection("");
+      setCustomCondition("");
     } else if (damageType.trim()) {
       props.onChange([
         ...props.modifiers,
@@ -93,7 +146,7 @@ export function ItemExtraModifiersEditor(props: {
             >
               <span>
                 {m.kind === "save_bonus"
-                  ? `${m.value >= 0 ? "+" : ""}${m.value} salvación${m.ability ? ` ${m.ability.toUpperCase()}` : " (todas)"}${m.againstCondition ? ` contra ${m.againstCondition}` : ""}`
+                  ? `${m.value >= 0 ? "+" : ""}${m.value} salvación${m.ability ? ` ${m.ability.toUpperCase()}` : " (todas)"}${m.againstCondition ? ` contra ${findConditionLabel(m.againstCondition)}` : ""}`
                   : `${m.mode === "immunity" ? "Inmunidad" : "Resistencia"} a ${m.damageType}`}
               </span>
               <button
@@ -121,7 +174,21 @@ export function ItemExtraModifiersEditor(props: {
               <option value="">Cualquier atrib.</option>
               {ABILITIES.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
             </select>
-            <input value={againstCondition} onChange={(e) => setAgainstCondition(e.target.value)} placeholder="Contra condición (ej. cegado)" className={`${SMALL_INPUT} min-w-[140px] flex-1`} />
+            <ConditionGroupedSelect
+              value={condSelection}
+              onChange={setCondSelection}
+              conditionGroups={props.conditionGroups}
+              emptyLabel="Cualquier condición"
+              className={`${SMALL_INPUT} min-w-[155px] flex-1`}
+            />
+            {condSelection === "__custom__" && (
+              <input
+                value={customCondition}
+                onChange={(e) => setCustomCondition(e.target.value)}
+                placeholder="ID de condición"
+                className={`${SMALL_INPUT} w-32`}
+              />
+            )}
           </>
         ) : (
           <>
@@ -143,6 +210,7 @@ export function ItemExtraModifiersEditor(props: {
 
 export function StatusTriggersEditor(props: {
   triggers: readonly EffectTrigger[];
+  conditionGroups?: SelectableConditionGroups;
   onChange: (next: EffectTrigger[]) => void;
 }) {
   const [event, setEvent] = useState<EffectTriggerEvent>("on_turn_start");
@@ -151,8 +219,21 @@ export function StatusTriggersEditor(props: {
   const [damageFormula, setDamageFormula] = useState("");
   const [damageType, setDamageType] = useState("psíquico");
   const [atkDisadv, setAtkDisadv] = useState(false);
+  const [condSelection, setCondSelection] = useState("");
+  const [customCond, setCustomCond] = useState("");
   const [suppressOnSave, setSuppressOnSave] = useState(true);
   const [endOnSave, setEndOnSave] = useState(false);
+
+  const applyConditionId =
+    condSelection === "__custom__" ? customCond.trim().toLowerCase() : condSelection.trim();
+
+  const findConditionLabel = (id: string) => {
+    const all = [
+      ...(props.conditionGroups?.baseConditions ?? []),
+      ...(props.conditionGroups?.packConditions ?? []),
+    ];
+    return all.find((c) => c.id === id)?.name ?? id;
+  };
 
   const add = () => {
     const trig: EffectTrigger = {
@@ -161,12 +242,15 @@ export function StatusTriggersEditor(props: {
       ...(saveAbility ? { saveAbility: saveAbility as AbilityShort, saveDc: Math.max(1, Math.min(30, Math.round(saveDc) || 12)) } : {}),
       ...(damageFormula.trim() ? { damageFormula: damageFormula.trim(), damageType: damageType.trim() || "psíquico" } : {}),
       ...(atkDisadv ? { applyAttackDisadvantageThisTurn: true } : {}),
+      ...(applyConditionId ? { applyConditionId } : {}),
       ...(saveAbility && suppressOnSave ? { suppressOnSaveSuccess: true } : {}),
       ...(saveAbility && endOnSave ? { endEffectOnSaveSuccess: true } : {}),
     };
     props.onChange([...props.triggers, trig]);
     setDamageFormula("");
     setAtkDisadv(false);
+    setCondSelection("");
+    setCustomCond("");
   };
 
   return (
@@ -184,6 +268,7 @@ export function StatusTriggersEditor(props: {
                 {t.saveAbility && t.saveDc ? ` · Salv. ${t.saveAbility.toUpperCase()} CD ${t.saveDc}` : ""}
                 {t.damageFormula ? ` · ${t.damageFormula} ${t.damageType ?? ""}` : ""}
                 {t.applyAttackDisadvantageThisTurn ? " · Desv. ataques (turno)" : ""}
+                {t.applyConditionId ? ` · Aplica ${findConditionLabel(t.applyConditionId)}` : ""}
                 {t.endEffectOnSaveSuccess ? " · Termina al salvar" : t.suppressOnSaveSuccess ? " · Suprime turno al salvar" : ""}
               </span>
               <button type="button" onClick={() => props.onChange(props.triggers.filter((x) => x.id !== t.id))} className="text-rose-400 hover:text-rose-300">
@@ -207,6 +292,21 @@ export function StatusTriggersEditor(props: {
         <input type="number" min={1} max={30} disabled={!saveAbility} value={saveDc} onChange={(e) => setSaveDc(Number(e.target.value))} className={`${SMALL_INPUT} disabled:opacity-40`} placeholder="CD" title="CD de salvación" />
         <input value={damageFormula} onChange={(e) => setDamageFormula(e.target.value)} placeholder="Daño (ej. 1d4)" className={SMALL_INPUT} />
         <input value={damageType} onChange={(e) => setDamageType(e.target.value)} placeholder="Tipo (psíquico)" className={SMALL_INPUT} />
+        <ConditionGroupedSelect
+          value={condSelection}
+          onChange={setCondSelection}
+          conditionGroups={props.conditionGroups}
+          emptyLabel="Al fallar: sin condición"
+          className={`${SMALL_INPUT} sm:col-span-2`}
+        />
+        {condSelection === "__custom__" && (
+          <input
+            value={customCond}
+            onChange={(e) => setCustomCond(e.target.value)}
+            placeholder="ID condición a aplicar"
+            className={`${SMALL_INPUT} sm:col-span-2`}
+          />
+        )}
         <label className="flex items-center gap-1.5 text-[10px] text-slate-300 sm:col-span-2">
           <input type="checkbox" checked={atkDisadv} onChange={(e) => setAtkDisadv(e.target.checked)} className="accent-amber-500" />
           Desventaja en ataques este turno (si falla)

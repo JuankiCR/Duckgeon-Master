@@ -2,14 +2,17 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Archive, Package, RefreshCw, Save, Trash2 } from "lucide-react";
-import type { HomebrewPack } from "@engine";
+import { Archive, RefreshCw, Save, Trash2 } from "lucide-react";
+import type { CharacterSheet, HomebrewEntry, HomebrewPack } from "@engine";
 import { authFetch } from "@/infrastructure/appwrite/authFetch";
+import { useWorkshopStore, type WorkshopPackRecord } from "@/store/workshopStore";
 import type { CampaignSummary } from "@/server/campaigns/serializers";
+import { CampaignPacksManager } from "./CampaignPacksManager";
 
 interface Props {
   campaign: CampaignSummary;
-  availablePacks: readonly HomebrewPack[];
+  availablePacks: readonly WorkshopPackRecord[];
+  campaignCharacters?: readonly CharacterSheet[];
   onUpdated: (next: CampaignSummary) => void;
 }
 
@@ -24,6 +27,7 @@ const SESSION_STATES = [
 export function CampaignDmSettingsPanel({
   campaign,
   availablePacks,
+  campaignCharacters = [],
   onUpdated,
 }: Props) {
   const router = useRouter();
@@ -61,10 +65,75 @@ export function CampaignDmSettingsPanel({
     }
   };
 
-  const togglePack = (packId: string) => {
-    setEnabledPackIds((prev) =>
-      prev.includes(packId) ? prev.filter((id) => id !== packId) : [...prev, packId]
-    );
+  const upsertPackRecord = useWorkshopStore((s) => s.upsertPackRecord);
+
+  const handleCreateSessionEntry = async (
+    entry: HomebrewEntry,
+    deliverToCharacterId?: string
+  ): Promise<{ ok: true } | { ok: false; error: string }> => {
+    try {
+      const res = await authFetch("/api/vtt/actions", {
+        method: "POST",
+        body: JSON.stringify({
+          campaignId: campaign.id,
+          action: {
+            type: "upsert_session_pack_entry",
+            entry,
+            ...(deliverToCharacterId ? { deliverToCharacterId } : {}),
+          },
+        }),
+      });
+      const json = (await res.json()) as {
+        sessionPack?: HomebrewPack;
+        enabledPackIds?: string[];
+        error?: string;
+      };
+      if (!res.ok || !json.sessionPack) {
+        return { ok: false, error: json.error || "Error guardando en Pack de Sesión." };
+      }
+      upsertPackRecord({
+        ...json.sessionPack,
+        isPublic: false,
+        isOwner: true,
+        isStarter: false,
+      });
+      if (json.enabledPackIds) setEnabledPackIds(json.enabledPackIds);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : "Error de red." };
+    }
+  };
+
+  const handlePromoteSessionEntry = async (
+    entry: HomebrewEntry,
+    targetPackId: string
+  ): Promise<{ ok: true } | { ok: false; error: string }> => {
+    try {
+      const res = await authFetch("/api/vtt/actions", {
+        method: "POST",
+        body: JSON.stringify({
+          campaignId: campaign.id,
+          action: {
+            type: "promote_session_entry",
+            entryKind: entry.kind,
+            entryId: entry.data.id,
+            targetPackId,
+          },
+        }),
+      });
+      const json = (await res.json()) as { targetPack?: HomebrewPack; error?: string };
+      if (!res.ok || !json.targetPack) {
+        return { ok: false, error: json.error || "Error promoviendo entrada." };
+      }
+      upsertPackRecord({
+        ...json.targetPack,
+        isOwner: true,
+        isStarter: false,
+      });
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : "Error de red." };
+    }
   };
 
   const handleDelete = async () => {
@@ -152,30 +221,16 @@ export function CampaignDmSettingsPanel({
         </label>
       </div>
 
-      <div className="space-y-2 border-t border-slate-800 pt-3">
-        <p className="flex items-center gap-1.5 font-semibold text-slate-200">
-          <Package className="h-3.5 w-3.5 text-emerald-400" />
-          Packs Homebrew habilitados en esta campaña
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {availablePacks.map((pack) => {
-            const active = enabledPackIds.includes(pack.id);
-            return (
-              <button
-                key={pack.id}
-                type="button"
-                onClick={() => togglePack(pack.id)}
-                className={`dm-btn-press rounded-full border px-3 py-1 text-[11px] font-medium ${
-                  active
-                    ? "border-emerald-400 bg-emerald-500/20 text-emerald-100"
-                    : "border-slate-700 bg-slate-900 text-slate-400 hover:border-slate-500"
-                }`}
-              >
-                {active ? "✓ " : ""}{pack.name} ({pack.entries.length})
-              </button>
-            );
-          })}
-        </div>
+      <div className="border-t border-slate-800 pt-3">
+        <CampaignPacksManager
+          campaignId={campaign.id}
+          enabledPackIds={enabledPackIds}
+          availablePacks={availablePacks}
+          campaignCharacters={campaignCharacters}
+          onChangeEnabledPackIds={setEnabledPackIds}
+          onCreateSessionEntry={handleCreateSessionEntry}
+          onPromoteSessionEntry={handlePromoteSessionEntry}
+        />
       </div>
 
       {msg && (
